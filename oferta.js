@@ -1,0 +1,5 @@
+"use strict";
+const phone="48884759103";
+document.querySelectorAll("form[data-type]").forEach(form=>{form.addEventListener("submit",event=>{event.preventDefault();if(!form.reportValidity())return;const lines=["Dzień dobry, interesuje mnie: "+form.dataset.type];for(const [key,value] of new FormData(form)){const v=String(value).trim();if(v)lines.push(key+": "+v);}window.location.href="https://wa.me/"+phone+"?text="+encodeURIComponent(lines.join("\n"));});});
+const days=document.getElementById("days"), units=document.getElementById("units"), estimate=document.getElementById("estimate");
+if(days&&units&&estimate){const calculate=()=>{const d=Number(days.value),n=Number(units.value);if(!Number.isInteger(d)||d<1||d>365||!Number.isInteger(n)||n<1||n>50){estimate.textContent="—";return;}const dp=[0];for(let i=1;i<=d;i++){dp[i]=Math.min(15+dp[i-1],70+dp[Math.max(0,i-7)],149+dp[Math.max(0,i-30)]);}estimate.textContent=new Intl.NumberFormat("pl-PL",{style:"currency",currency:"PLN",maximumFractionDigits:0}).format(dp[d]*n);};days.addEventListener("input",calculate);units.addEventListener("input",calculate);calculate();}
