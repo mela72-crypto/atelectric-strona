@@ -9,6 +9,7 @@ document.querySelectorAll("form[data-type]").forEach(form=>{
     const type=form.dataset.type;
     const lines=["Dzień dobry, interesuje mnie: "+type,""];
     for(const [key,value] of new FormData(form)){const v=String(value).trim();if(v)lines.push(key+": "+v);}
+    lines.push("Podstrona: "+location.origin+location.pathname);
     if(event.submitter?.dataset.channel==="email"){
       const subject="Zapytanie ze strony A.T.-ELECTRIC – "+type;
       window.location.href="mailto:"+contactEmail+"?subject="+encodeURIComponent(subject)+"&body="+encodeURIComponent(lines.join("\r\n"));
