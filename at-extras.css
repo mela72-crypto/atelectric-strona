@@ -28,3 +28,10 @@
 @media(max-width:720px){.coverage-panel,.toolbox-grid{grid-template-columns:1fr}.at-tools-promo{align-items:flex-start;flex-direction:column}.tool-fields{gap:9px}.coverage-copy{padding:20px}.at-effects{gap:6px}}
 @media(max-width:360px){.tool-fields{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.coverage-flow,.at-boot{display:none!important}.at-high-voltage .grid-spark{display:none!important}.at-high-voltage .grid-flow{animation:none!important}}
+
+/* Contact channel choice: both methods use the same validated enquiry. */
+.enquiry .enquiry-channels{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.enquiry .enquiry-channels button{width:auto;min-width:0;justify-self:auto}
+.enquiry .enquiry-email-note{grid-column:1/-1;color:var(--muted);font-size:13px;margin:0;overflow-wrap:anywhere}
+.footer-email{overflow-wrap:anywhere}
+@media(max-width:560px){.enquiry .enquiry-channels{display:grid;grid-template-columns:1fr}.enquiry .enquiry-channels button{width:100%}}
