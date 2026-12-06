@@ -35,3 +35,5 @@
 .enquiry .enquiry-email-note{grid-column:1/-1;color:var(--muted);font-size:13px;margin:0;overflow-wrap:anywhere}
 .footer-email{overflow-wrap:anywhere}
 @media(max-width:560px){.enquiry .enquiry-channels{display:grid;grid-template-columns:1fr}.enquiry .enquiry-channels button{width:100%}}
+
+.seo-faq details+details{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.seo-faq summary{font-weight:750;cursor:pointer;color:var(--text);padding:5px 0}.seo-faq details p{color:var(--muted);margin:10px 0 4px}.seo-faq details[open] summary{color:var(--yellow)}
