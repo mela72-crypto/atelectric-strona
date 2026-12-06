@@ -2,7 +2,7 @@
 (()=>{
 const reduce=window.matchMedia("(prefers-reduced-motion: reduce)");
 const hero=document.querySelector(".hero-grid-world"),pause=hero?.querySelector(".grid-motion-toggle");
-if(hero){const host=hero.querySelector(".hero-layout>div:first-child")||hero.querySelector(".shell");if(host){
+if(hero&&document.querySelector(".toolbox-grid")){const host=hero.querySelector(".hero-layout>div:first-child")||hero.querySelector(".shell");if(host){
 const controls=document.createElement("div");controls.className="at-effects";controls.innerHTML='<button type="button" data-thermal aria-pressed="false">◉ TRYB TERMO</button><button type="button" data-hv aria-pressed="false">⚡ WYSOKIE NAPIĘCIE</button><span class="at-effect-note">Efekty wizualne · symulacja, nie pomiar.</span>';host.append(controls);const th=controls.querySelector("[data-thermal]"),hv=controls.querySelector("[data-hv]");let timer=0;
 const stop=()=>{clearTimeout(timer);hero.classList.remove("at-high-voltage");hv.setAttribute("aria-pressed","false")};
 const sync=()=>{const paused=reduce.matches||hero.classList.contains("energy-paused");hv.disabled=paused;document.documentElement.classList.toggle("at-effects-paused",paused);if(paused)stop()};
@@ -10,7 +10,7 @@ th.addEventListener("click",()=>{const active=hero.classList.toggle("at-thermal"
 hv.addEventListener("click",()=>{if(hv.disabled)return;if(hero.classList.contains("at-high-voltage")){stop();return}hero.classList.add("at-high-voltage");hv.setAttribute("aria-pressed","true");timer=setTimeout(stop,3200)});
 if(pause)pause.addEventListener("click",sync);reduce.addEventListener("change",sync);sync();
 }}
-if(!reduce.matches){
+if(!reduce.matches&&document.querySelector(".home-clean")){
 // Entry animation without writing to browser storage.
 const navEntry=performance.getEntriesByType("navigation")[0];let internal=false;try{internal=!!document.referrer&&new URL(document.referrer).origin===location.origin}catch{}const first=!internal&&(!navEntry||navEntry.type==="navigate");
 if(first&&!location.hash&&!document.hidden){
