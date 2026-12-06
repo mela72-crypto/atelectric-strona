@@ -42,3 +42,12 @@
 .service-card:hover .service-icon,.service-card:focus-within .service-icon{transform:translateY(-2px);border-color:#ffd12fa0;box-shadow:0 0 22px #ffd12f38}
 @media(max-width:680px){.hero-grid-world:before{background:linear-gradient(180deg,#0b0c0ed9,#0b0c0e78 48%,#10111430 74%,#101114)}.hero-grid-world{padding-bottom:54px}.grid-scene{opacity:.83}.grid-motion-toggle{right:16px;bottom:10px}}
 @media(prefers-reduced-motion:reduce){.grid-flow,.grid-spark{display:none!important}.grid-motion-toggle{display:none!important}.service-card:hover .service-icon,.service-card:focus-within .service-icon{transform:none}}
+
+/* AT GRID WORLD on every service and information page */
+.page-hero.hero-grid-world{min-height:clamp(300px,28vw,420px);display:flex;align-items:center;padding-top:clamp(55px,6vw,88px);padding-bottom:clamp(65px,6vw,88px)}
+.page-hero.hero-grid-world>.shell{position:relative;z-index:1}
+.page-hero.hero-grid-world .grid-scene{width:100%;height:100%;position:absolute;inset:0;object-fit:cover}
+.page-hero.hero-grid-world:before{background:linear-gradient(90deg,#0b0c0ee8 0%,#0b0c0eb0 32%,#0b0c0e42 70%,#0b0c0e20),linear-gradient(0deg,#101114 0%,transparent 23%);mask-image:none}
+.page-hero.hero-grid-world h1,.page-hero.hero-grid-world .lead{text-shadow:0 2px 20px #08090bd9}
+.page-hero.hero-grid-world .lead{color:#d7d9de}
+@media(max-width:680px){.page-hero.hero-grid-world{min-height:290px;padding-top:45px;padding-bottom:58px}.page-hero.hero-grid-world:before{background:linear-gradient(90deg,#0b0c0edc,#0b0c0e6b),linear-gradient(0deg,#101114,transparent 30%)}}
