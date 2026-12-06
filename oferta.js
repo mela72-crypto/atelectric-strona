@@ -6,7 +6,7 @@ document.querySelectorAll("form[data-type]").forEach(form=>{
   form.addEventListener("submit",event=>{
     event.preventDefault();
     if(!form.reportValidity())return;
-    const type=form.dataset.type;
+    const type=form.querySelector("[data-enquiry-kind]")?.value||form.dataset.type;
     const lines=["Dzień dobry, interesuje mnie: "+type,""];
     for(const [key,value] of new FormData(form)){const v=String(value).trim();if(v)lines.push(key+": "+v);}
     lines.push("Podstrona: "+location.origin+location.pathname);
