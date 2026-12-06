@@ -10,3 +10,6 @@
 
 /* Doświadczenie w liczbach */
 .experience-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px;margin:26px 0 16px}.experience-card{min-height:180px;padding:24px 18px;justify-content:space-between;border-top:2px solid #ffd12f85}.experience-index{font:700 10px/1.5 ui-monospace,monospace;letter-spacing:1px;color:var(--muted)}.experience-value{display:block;color:var(--yellow);font-size:clamp(35px,4.2vw,58px);line-height:1.15;letter-spacing:-.05em;text-shadow:0 0 24px #ffd12f22;margin:18px 0 10px;overflow-wrap:anywhere}.experience-card h3{margin:0;color:var(--text);font-size:16px;font-weight:650;line-height:1.35}.experience-card.in-view .experience-value{animation:experience-in .8s cubic-bezier(.2,.8,.2,1) both}@keyframes experience-in{from{opacity:0;transform:translateY(12px);filter:blur(5px)}to{opacity:1;transform:none;filter:none}}@media(max-width:900px){.experience-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:380px){.experience-grid{grid-template-columns:1fr}}@media(prefers-reduced-motion:reduce){.experience-card .experience-value{animation:none!important}}
+
+/* Sześć kart doświadczenia */
+.experience-grid{grid-template-columns:repeat(3,minmax(0,1fr))}@media(max-width:900px){.experience-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:380px){.experience-grid{grid-template-columns:1fr}}
