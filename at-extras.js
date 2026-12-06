@@ -11,7 +11,8 @@ hv.addEventListener("click",()=>{if(hv.disabled)return;if(hero.classList.contain
 if(pause)pause.addEventListener("click",sync);reduce.addEventListener("change",sync);sync();
 }}
 if(!reduce.matches){
-let first=false;try{first=!sessionStorage.getItem("at-power-on-v2");if(first)sessionStorage.setItem("at-power-on-v2","1")}catch{}
+// Entry animation without writing to browser storage.
+const navEntry=performance.getEntriesByType("navigation")[0];let internal=false;try{internal=!!document.referrer&&new URL(document.referrer).origin===location.origin}catch{}const first=!internal&&(!navEntry||navEntry.type==="navigate");
 if(first&&!location.hash&&!document.hidden){
 const boot=document.createElement("div");boot.className="at-boot";boot.setAttribute("aria-hidden","true");boot.innerHTML='<div class="boot-grid"></div><svg class="boot-circuit" viewBox="0 0 1000 500" preserveAspectRatio="xMidYMid slice" fill="none" focusable="false"><g stroke="#ffd12f" stroke-width="1.2"><path d="M0 85H210L310 185H450M1000 85H790L690 185H550M0 415H210L310 315H450M1000 415H790L690 315H550M0 250H350M1000 250H650"/><circle cx="500" cy="250" r="155" stroke-dasharray="2 12"/><circle cx="500" cy="250" r="180" opacity=".3"/></g><g class="boot-current" stroke="#fff1a0" stroke-width="3" stroke-linecap="round"><path pathLength="100" d="M0 85H210L310 185H450M1000 85H790L690 185H550"/><path pathLength="100" d="M0 415H210L310 315H450M1000 415H790L690 315H550"/></g></svg><div class="boot-center"><div class="boot-emblem"><svg viewBox="0 0 64 64" fill="currentColor" focusable="false"><path d="M37 3 12 37h18l-4 24 26-35H34z"/></svg></div><img src="img/logo.jpg" alt="" width="58" height="58"><strong>A.T.-ELECTRIC</strong><small>POWER SYSTEM / ONLINE</small><span class="boot-meter"></span><span class="boot-tagline">CZTERY POKOLENIA · JEDNA PASJA</span></div>';
 document.body.append(boot);

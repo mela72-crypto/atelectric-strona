@@ -2,6 +2,7 @@
 const phone="48884759103";
 const contactEmail="atelectric@op.pl";
 document.querySelectorAll("form[data-type]").forEach(form=>{
+  form.querySelectorAll("button[data-channel]").forEach(button=>{button.disabled=false});
   form.addEventListener("submit",event=>{
     event.preventDefault();
     if(!form.reportValidity())return;

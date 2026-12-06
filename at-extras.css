@@ -37,3 +37,11 @@
 @media(max-width:560px){.enquiry .enquiry-channels{display:grid;grid-template-columns:1fr}.enquiry .enquiry-channels button{width:100%}}
 
 .seo-faq details+details{border-top:1px solid var(--line);margin-top:12px;padding-top:12px}.seo-faq summary{font-weight:750;cursor:pointer;color:var(--text);padding:5px 0}.seo-faq details p{color:var(--muted);margin:10px 0 4px}.seo-faq details[open] summary{color:var(--yellow)}
+
+/* Privacy information, consistent on all enquiry forms */
+.enquiry .enquiry-privacy{grid-column:1/-1;border:1px solid #ffd12f45;background:#111419;padding:16px;border-radius:10px;font-size:13px;color:var(--muted)}
+.enquiry-privacy p{margin:0 0 12px}.enquiry-privacy strong{color:var(--text)}
+.enquiry .privacy-check{display:flex;flex-direction:row;align-items:flex-start;gap:12px;line-height:1.55;font-weight:500;cursor:pointer}
+.enquiry .privacy-check input{width:20px;height:20px;min-width:20px;margin:2px 0 0;accent-color:var(--yellow)}
+.enquiry button:disabled{opacity:.55;cursor:not-allowed}.legal-footer{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;margin-top:22px}
+.privacy-policy{max-width:950px;margin-inline:auto;overflow-wrap:anywhere}.privacy-policy h2{margin-top:30px;font-size:clamp(20px,3vw,27px)}.privacy-policy p,.privacy-policy li{color:var(--muted)}.privacy-policy #kontakt-rodo{scroll-margin-top:155px}
