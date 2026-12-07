@@ -67,3 +67,6 @@
 
 /* Free site-visit request: clear, compact, no live booking claim. */
 .booking-panel{border-color:#ffd12f65}.booking-panel .booking-note{padding:14px 16px;border-left:3px solid var(--yellow);background:#ffd12f0b;color:var(--text);border-radius:0 8px 8px 0}.booking-panel .booking-hours{grid-column:1/-1;margin:0;color:var(--muted)}.booking-panel input[type=date]{min-width:0;width:100%;color-scheme:dark}.booking-panel .enquiry{align-items:start}.booking-panel .enquiry-channels{flex-wrap:wrap}.mobile-contact-bar a.mobile-quote{background:var(--yellow);color:#141519;border-color:var(--yellow)}@media(max-width:680px){.mobile-contact-bar{grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;padding-inline:8px}.mobile-contact-bar a{font-size:clamp(11px,3.3vw,14px);gap:4px;white-space:nowrap}.booking-panel .enquiry-channels .button{width:100%}}
+
+/* Direct email forms */
+.enquiry .enquiry-honeypot{position:absolute!important;width:1px!important;height:1px!important;overflow:hidden!important;clip-path:inset(50%);white-space:nowrap;pointer-events:none}.enquiry .enquiry-reply-field .fine{font-size:12px;font-weight:400;margin:2px 0;color:var(--muted)}.enquiry-send-status{grid-column:1/-1;margin:0;color:#a7e4ba;font-weight:650}.enquiry-send-status.send-error{color:#ffaaaa}.enquiry-send-status:empty{display:none}
