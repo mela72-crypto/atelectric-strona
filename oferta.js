@@ -7,15 +7,17 @@ if(enquiries.length){
  enquiries.forEach(form=>{
   const buttons=[...form.querySelectorAll("button[data-channel]")];
   const mail=form.querySelector('button[data-channel="email"]'),email=form.querySelector("[data-reply-email]"),note=form.querySelector(".enquiry-send-status"),trap=form.querySelector('[name="website_check"]');
-  let ready=false,busy=false;
+  let ready=false,busy=false,sent=false;
+  const mailLabel=mail?.querySelector("[data-channel-label]");
+  const labelMail=t=>{if(mailLabel)mailLabel.textContent=t;};
   buttons.forEach(b=>b.disabled=false);
   if(mail)mail.disabled=true;
   const show=(message,error=false)=>{if(note){note.textContent=message;note.classList.toggle("send-error",error)}};
-  status.then(on=>{ready=on;if(mail){mail.disabled=false;mail.textContent=on?"Wyślij e-mail ze strony":"Otwórz swoją pocztę"}if(!on)show("Bezpośrednia wysyłka jest obecnie niedostępna. Możesz skorzystać z własnej poczty lub WhatsApp.");});
+  status.then(on=>{ready=on;if(mail){mail.disabled=false;labelMail("Wyślij e-mail")}if(!on)show("E-mail otworzy Twój program pocztowy. Możesz też wybrać WhatsApp lub SMS.");});
   form.addEventListener("submit",async event=>{
    event.preventDefault();
    if(busy||!form.reportValidity())return;
-   const channel=event.submitter?.dataset.channel||"whatsapp";
+   const channel=event.submitter?.dataset.channel||"email";
    if(trap?.value){show("Sprawdź dane formularza.",true);return}
    const type=form.querySelector("[data-enquiry-kind]")?.value||form.dataset.type;
    const fields=[...new FormData(form)].filter(([k])=>k!=="website_check"&&k!=="E-mail klienta").map(([k,v])=>[k,String(v).trim()]);
@@ -23,17 +25,22 @@ if(enquiries.length){
    const lines=["Dzień dobry, interesuje mnie: "+type,"",...fields.filter(([,v])=>v).map(([k,v])=>k+": "+v)];
    if(reply)lines.push("E-mail klienta: "+reply);
    lines.push("Podstrona: "+location.origin+location.pathname);
-   if(channel!=="email"){window.location.href="https://wa.me/"+phone+"?text="+encodeURIComponent(lines.join("\n"));return}
+   if(channel==="sms"){
+    const ios=/iPad|iPhone|iPod/.test(navigator.userAgent)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);
+    show("Otwieramy aplikację SMS. Potwierdź wysłanie na numer 884 759 103. Jeżeli nie masz aplikacji SMS na tym urządzeniu, wybierz inny kanał.");
+    window.location.href="sms:+"+phone+(ios?"&":"?")+"body="+encodeURIComponent(lines.join("\n"));return;
+   }
+   if(channel==="whatsapp"){window.location.href="https://wa.me/"+phone+"?text="+encodeURIComponent(lines.join("\n"));return}
    if(!ready){window.location.href="mailto:"+contactEmail+"?subject="+encodeURIComponent("Zapytanie ze strony A.T.-ELECTRIC – "+type)+"&body="+encodeURIComponent(lines.join("\r\n"));return}
    if(!reply){email?.focus();show("Wpisz swój adres e-mail, abyśmy mogli odpowiedzieć.",true);return}
    busy=true;buttons.forEach(b=>b.disabled=true);show("Wysyłamy wiadomość…");
    try{
     const response=await fetch("/api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:location.pathname.split("/").pop(),email:reply,fields,trap:trap?.value||""}),signal:AbortSignal.timeout(35000)});
     const result=await response.json();
-    if(response.ok&&result.ok===true){show("Dziękujemy! Serwer pocztowy przyjął Twoje zapytanie. Termin i zakres potwierdzimy w odpowiedzi.");if(mail)mail.textContent="Wysłano";return}
-    show(result.message||"Nie udało się potwierdzić wysyłki. Spróbuj ponownie lub użyj WhatsApp.",true);
-   }catch{show("Nie udało się potwierdzić wysyłki. Sprawdź połączenie lub wybierz WhatsApp.",true)}
-   finally{busy=false;buttons.forEach(b=>b.disabled=false);if(mail&&mail.textContent==="Wysłano"){mail.disabled=true;form.addEventListener("input",()=>{mail.disabled=false;mail.textContent="Wyślij e-mail ze strony";show("")},{once:true})}}
+    if(response.ok&&result.ok===true){show("Dziękujemy! Serwer pocztowy przyjął Twoje zapytanie. Termin i zakres potwierdzimy w odpowiedzi.");sent=true;labelMail("Wysłano");return}
+    show(result.message||"Nie udało się potwierdzić wysyłki. Spróbuj ponownie lub użyj WhatsApp albo SMS.",true);
+   }catch{show("Nie udało się potwierdzić wysyłki. Sprawdź połączenie lub wybierz WhatsApp albo SMS.",true)}
+   finally{busy=false;buttons.forEach(b=>b.disabled=false);if(mail&&sent){mail.disabled=true;form.addEventListener("input",()=>{sent=false;mail.disabled=false;labelMail("Wyślij e-mail");show("")},{once:true})}}
   });
  });
 }
