@@ -3,6 +3,15 @@ const nodemailer=require("nodemailer");
 const {createHash}=require("node:crypto");
 const recipient="atelectric@op.pl";
 const origins=new Set(["https://www.atelectric.pl","https://atelectric.pl","https://atelectric-strona.vercel.app"]);
+// Exact project deployment hostnames from Vercel, not wildcard domains.
+for(const name of ["VERCEL_URL","VERCEL_PROJECT_PRODUCTION_URL","VERCEL_BRANCH_URL"]){const host=process.env[name];if(typeof host==="string"&&/^[a-z0-9.-]+\.vercel\.app$/i.test(host))origins.add("https://"+host.toLowerCase());}
+function allowedSource(headers,allowedOrigins){
+ const raw=typeof headers.origin==="string"?headers.origin.trim():"";
+ const site=String(headers["sec-fetch-site"]||"").toLowerCase();
+ if(site==="cross-site"||site==="same-site")return false;
+ if(raw&&raw!=="null")return allowedOrigins.has(raw);
+ return site==="same-origin"&&headers["x-at-contact"]==="1";
+}
 const forms={"kontakt.html":{"type":"Zapytanie ogólne","names":["Cel kontaktu","Usługa","Miejscowość","Imię lub firma","Preferowana data","Preferowana godzina","Dodatkowe informacje"]},"wynajem.html":{"type":"Wynajem sprzętu","names":["Sprzęt","Termin od","Okres","Miejscowość","Imię lub firma","Dodatkowe informacje"]},"prefabrykacja.html":{"type":"Prefabrykacja rozdzielnicy","names":["Rodzaj","Moduły lub obwody","Materiał","Termin","Imię lub firma","Dodatkowe informacje"]},"event.html":{"type":"Zasilanie imprezy","names":["Rodzaj","Data","Miejscowość","Zapotrzebowanie","Źródło","Imię lub firma","Dodatkowe informacje"]},"pogotowie-elektryczne.html":{"type":"AT RESCUE – zgłoszenie awarii","names":["Rodzaj usterki","Miejsce awarii","Imię lub firma","Telefon","Opis usterki"]},"wycena-instalacji.html":{"type":"AT SMART QUOTE – instalacja elektryczna","names":["Rodzaj obiektu","Powierzchnia (m²)","Liczba punktów","Własna stawka za punkt (zł)","Pozostałe koszty (zł)","Budżet własny","Imię lub firma","Telefon","Miejscowość","Zakres prac"]},"konfigurator-rozdzielnic.html":{"type":"AT RENT CONFIGURATOR – rozdzielnica","names":["Zastosowanie","Gniazda 230 V","Gniazda 400 V 16 A","Gniazda 400 V 32 A","Liczba rozdzielnic","Dni wynajmu","Przewody","Dostawa","Imię lub firma","Telefon","Miejscowość","Informacje o zasilaniu"]},"przeglady.html":{"type":"AT SERVICE – przegląd lub pomiary","names":["Rodzaj pomiarów","Obiekt","Liczba obwodów","Termin","Imię lub firma","Telefon","Miejscowość","Dodatkowe informacje"]},"wspolpraca.html":{"type":"AT CAREER – kontakt w sprawie współpracy","names":["Rodzaj współpracy","Imię lub firma","Telefon","Miejscowość","Doświadczenie"]}};
 const attempts=new Map();
 const windowMs=10*60*1000;
@@ -23,7 +32,7 @@ module.exports=async function(req,res){
  const ready=!!process.env.SMTP_APP_PASSWORD;
  if(req.method==="GET")return res.status(200).json({ready});
  if(req.method!=="POST"){res.setHeader("Allow","GET, POST");return res.status(405).json({ok:false})}
- if(!origins.has(req.headers.origin)||req.headers["sec-fetch-site"]==="cross-site")return res.status(403).json({ok:false,message:"Niedozwolone źródło zapytania."});
+ if(!allowedSource(req.headers,origins)){console.warn("Contact origin rejected",{originPresent:!!req.headers.origin,originAllowed:origins.has(req.headers.origin),fetchSite:String(req.headers["sec-fetch-site"]||"missing").slice(0,30),contactMarker:req.headers["x-at-contact"]==="1"});return res.status(403).json({ok:false,message:"Nie można zweryfikować źródła zgłoszenia. Otwórz www.atelectric.pl bezpośrednio w przeglądarce i odśwież stronę."})}
  if(!ready)return res.status(503).json({ok:false,message:"Wysyłka bezpośrednia nie jest jeszcze dostępna."});
  if(!String(req.headers["content-type"]||"").startsWith("application/json")||Number(req.headers["content-length"]||0)>20000)return res.status(400).json({ok:false,message:"Nieprawidłowy format zapytania."});
  let body=req.body;

@@ -35,7 +35,7 @@ if(enquiries.length){
    if(!reply){email?.focus();show("Wpisz swój adres e-mail, abyśmy mogli odpowiedzieć.",true);return}
    busy=true;buttons.forEach(b=>b.disabled=true);show("Wysyłamy wiadomość…");
    try{
-    const response=await fetch("/api/contact",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({page:location.pathname.split("/").pop(),email:reply,fields,trap:trap?.value||""}),signal:AbortSignal.timeout(35000)});
+    const response=await fetch("/api/contact",{method:"POST",mode:"same-origin",headers:{"Content-Type":"application/json","X-AT-Contact":"1"},body:JSON.stringify({page:location.pathname.split("/").pop(),email:reply,fields,trap:trap?.value||""}),signal:AbortSignal.timeout(35000)});
     const result=await response.json();
     if(response.ok&&result.ok===true){show("Dziękujemy! Serwer pocztowy przyjął Twoje zapytanie. Termin i zakres potwierdzimy w odpowiedzi.");sent=true;labelMail("Wysłano");return}
     show(result.message||"Nie udało się potwierdzić wysyłki. Spróbuj ponownie lub użyj WhatsApp albo SMS.",true);
