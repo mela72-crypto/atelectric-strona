@@ -55,3 +55,7 @@ Panel może być dodany do ekranu głównego jako aplikacja webowa. Service work
 ## Dane zespołu — V2.1
 
 Po migracji `team.sql` uruchom `staff-profile.sql`. W panelu można przechowywać telefon, e-mail kontaktowy oraz stanowisko „Pracownik” lub „Brygadzista”. Stanowisko jest informacyjne (nie zwiększa uprawnień). Adres e-mail nie tworzy ani nie łączy automatycznie konta logowania. Konta pozostają odrębne; dane kontaktowe nie są widoczne dla innych pracowników. Dane osobowe nie należą do repozytorium.
+
+## Rozliczenie indywidualne — V2.2
+
+Po `staff-profile.sql` uruchom `individual-pay.sql`. Stanowisko Kierownik jest informacyjne. Wybierz godzinową stawkę albo rozliczenie indywidualne (NULL w stawce i zapamiętanej stawce zmiany). Pracownicy rozliczani indywidualnie mogą liczyć czas, jednak kwoty ich wynagrodzeń nie są obliczane automatycznie ani doliczane do sumy znanych kosztów godzinowych. Stawki i dane płacowe są ograniczone do administratora.

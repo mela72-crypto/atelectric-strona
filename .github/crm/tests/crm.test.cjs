@@ -68,3 +68,9 @@ test("Staff directory saves validated contact details and position",async()=>{
  values.position="admin";r=await send(opts("POST","team-staff",{id:ID,values},{cookie}));assert.equal(r.code,400);
  values.position="worker";values.email="not-email";r=await send(opts("POST","team-staff",{id:ID,values},{cookie}));assert.equal(r.code,400);
 });
+test("Manager with individual settlement has a truly null hourly rate",async()=>{
+ enabled();const calls=mockFetch();
+ const values={name:"Test manager",user_id:"",active:true,rate_cents:null,phone:"",email:"",position:"manager"};
+ let r=await send(opts("POST","team-staff",{values},{cookie}));assert.equal(r.code,200);
+ const payload=JSON.parse(calls.at(-1).body);assert.equal(payload.p_rate,null);assert.equal(payload.p_position,"manager");
+});
