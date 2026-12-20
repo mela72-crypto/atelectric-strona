@@ -191,6 +191,67 @@ module.exports=async function(req,res){
 
       return res.status(200).json({role:who.role,staff_id:who.staff_id||null,name:who.name||"Administrator",data,server_time:new Date().toISOString()});
     }
+    // Operations are separate from payroll; every request uses the caller's RLS context.
+    const opsTables={availability:"crm_availability",mileage:"crm_mileage",fuel:"crm_fuel"};
+    if(action==="ops-data"&&req.method==="GET"){
+      const period=new URL(req.url,"https://crm.invalid").searchParams.get("period");
+      if(!/^\d{4}-(0[1-9]|1[0-2])$/.test(period||""))throw new HttpError(400,"Wybierz miesiąc.");
+      const from=validDate(period+"-01",true),next=new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5)),1)).toISOString().slice(0,10);
+      const own=who.role==="worker"?"&staff_id=eq."+who.staff_id:"";
+      async function allRows(path){
+        const rows=[];for(let offset=0;offset<10000;offset+=500){
+          const batch=checkDb(await call(cfg,path+"&limit=500&offset="+offset,{token}),"Nie udało się pobrać ewidencji.");
+          if(!Array.isArray(batch))throw new HttpError(503,"Nieprawidłowe dane ewidencji.");
+          rows.push(...batch);if(batch.length<500)return rows;
+        }throw new HttpError(409,"Zbyt dużo wpisów w tym miesiącu.");
+      }
+      const result=await Promise.all([
+        ...Object.values(opsTables).map(table=>allRows("/rest/v1/"+table+"?select=*&entry_date=gte."+from+"&entry_date=lt."+next+own+"&order=entry_date.desc,id.desc")),
+        allRows("/rest/v1/crm_staff?select=id,name,active"+(who.role==="worker"?"&id=eq."+who.staff_id:"")+"&order=name,id"),
+        allRows("/rest/v1/crm_assignments?select=id,staff_id,title,work_date,start_time,status&work_date=gte."+from+"&work_date=lt."+next+own+"&order=work_date,start_time,id")
+      ]);
+      if(who.role==="worker"){for(let i=0;i<3;i++)result[i]=result[i].filter(x=>x.staff_id===who.staff_id);result[3]=result[3].filter(x=>x.id===who.staff_id);result[4]=result[4].filter(x=>x.staff_id===who.staff_id);}
+      return res.status(200).json({role:who.role,staff_id:who.staff_id||null,data:Object.fromEntries(["availability","mileage","fuel","staff","assignments"].map((k,i)=>[k,result[i]]))});
+    }
+    if(["ops-save","ops-delete"].includes(action)&&req.method==="POST"){
+      const type=enumValue(body.type,Object.keys(opsTables)),table=opsTables[type],id=body.id?uuid(body.id):null;
+      const own=who.role==="worker"?"&staff_id=eq."+who.staff_id:"";
+      if(action==="ops-delete"){
+        if(!id)throw new HttpError(400,"Brak identyfikatora.");
+        const rows=checkDb(await call(cfg,"/rest/v1/"+table+"?id=eq."+id+own,{method:"DELETE",token,prefer:"return=representation"}));
+        if(!Array.isArray(rows)||rows.length!==1)throw new HttpError(404,"Nie znaleziono wpisu.");
+        return res.status(200).json({ok:true});
+      }
+      const v=body.values||{},staff_id=who.role==="worker"?who.staff_id:(type==="fuel"&&!v.staff_id?null:uuid(v.staff_id));
+      const entry_date=validDate(v.entry_date,true),today=new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Warsaw"});
+      if(type!=="availability"&&entry_date>today)throw new HttpError(400,"Wpisz datę faktycznego przejazdu lub tankowania.");
+      const values={staff_id,entry_date,notes:string(v.notes||"",500)};
+      if(type==="availability"){
+        const start_time=validTime(v.start_time),end_time=validTime(v.end_time);
+        if(Boolean(start_time)!==Boolean(end_time)||(start_time&&start_time>=end_time))throw new HttpError(400,"Podaj poprawny przedział godzin lub zostaw oba pola puste.");
+        Object.assign(values,{start_time,end_time});
+      }
+      if(type==="mileage"){
+        const vehicle=enumValue(v.vehicle,["jumper","transporter","mercedes_lift","own","none"]);
+        const km_tenths=v.km_tenths;
+        if(!Number.isInteger(km_tenths)||km_tenths<0||km_tenths>20000||typeof v.lift!=="boolean"||typeof v.excavator!=="boolean"||(vehicle==="none"?(km_tenths!==0||(!v.lift&&!v.excavator)):km_tenths<=0))throw new HttpError(400,"Wpisz rzeczywiste kilometry lub zaznacz używany sprzęt bez prowadzenia auta.");
+        Object.assign(values,{vehicle,km_tenths,lift:v.lift,excavator:v.excavator,assignment_id:v.assignment_id?uuid(v.assignment_id):null});
+        if(!values.assignment_id&&!values.notes)throw new HttpError(400,"Podaj cel przejazdu / pracy.");
+        if(values.assignment_id){
+          const rows=checkDb(await call(cfg,"/rest/v1/crm_assignments?select=id&id=eq."+values.assignment_id+"&staff_id=eq."+staff_id,{token}));
+          if(!rows.length)throw new HttpError(400,"Wybierz własny przydział.");
+        }
+      }
+      if(type==="fuel"){
+        if(!Number.isInteger(v.amount_cents)||v.amount_cents<1||v.amount_cents>10000000||v.liters_hundredths!=null&&(!Number.isInteger(v.liters_hundredths)||v.liters_hundredths<1||v.liters_hundredths>100000)||v.odometer_km!=null&&(!Number.isInteger(v.odometer_km)||v.odometer_km<0||v.odometer_km>9999999))throw new HttpError(400,"Sprawdź kwotę, litry i stan licznika.");
+        Object.assign(values,{vehicle:enumValue(v.vehicle,["jumper","transporter","mercedes_lift","own","excavator"]),amount_cents:v.amount_cents,liters_hundredths:v.liters_hundredths??null,odometer_km:v.odometer_km??null});
+      }
+      const r=await call(cfg,"/rest/v1/"+table+(id?"?id=eq."+id+own:""),{method:id?"PATCH":"POST",token,body:values,prefer:"return=representation"});
+      if(r.status===409&&type==="availability")throw new HttpError(409,"Na ten dzień istnieje już deklaracja. Edytuj ją w kalendarzu.");
+      const rows=checkDb(r,"Nie udało się zapisać ewidencji. Sprawdź dane.");
+      if(!Array.isArray(rows)||rows.length!==1)throw new HttpError(404,"Nie znaleziono wpisu.");
+      return res.status(200).json({ok:true});
+    }
     if(action==="team-clock"&&req.method==="POST"){
       if(who.role!=="worker")throw new HttpError(403,"Zaloguj się na konto pracownika.");
       const p_action=enumValue(body.clock,["start","pause","resume","stop"]),p_assignment=uuid(body.assignment_id);
@@ -229,7 +290,7 @@ module.exports=async function(req,res){
     if(action==="delete"&&req.method==="POST"){
       const p_kind=enumValue(body.type,["jobs","assignments"]),p_id=uuid(body.id);
       const result=checkDb(await call(cfg,"/rest/v1/rpc/crm_delete_record",{method:"POST",token,body:{p_kind,p_id}}));
-      if(result==="protected")throw new HttpError(409,"Nie można usunąć wpisu z powiązanymi godzinami, wpłatami lub zapytaniem. Zachowaj historię.");
+      if(result==="protected")throw new HttpError(409,"Nie można usunąć wpisu z powiązanymi godzinami, wpłatami, ewidencją przejazdów lub zapytaniem. Zachowaj historię.");
       if(result==="missing")throw new HttpError(404,"Nie znaleziono wpisu.");
       if(result!=="deleted")throw new HttpError(503,"Nie potwierdzono usunięcia.");
       return res.status(200).json({ok:true});

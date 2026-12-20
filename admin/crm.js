@@ -71,7 +71,7 @@
     feedback(el.loginError,message,message?"error":"");
   }
   function showApp(demo){
-    state.demo=demo;el.login.hidden=true;el.app.hidden=false;
+    state.demo=demo;$("#ops-link").hidden=demo;el.login.hidden=true;el.app.hidden=false;
     $("#demo-banner").hidden=!demo;$("#mode-label").textContent=demo?"DEMO":"Połączono";
     $("#mode-label").className="mode-label"+(demo?" demo":"");
     $("#logout").textContent=demo?"Zakończ demo":"Wyloguj";
