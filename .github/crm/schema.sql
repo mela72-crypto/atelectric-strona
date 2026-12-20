@@ -60,6 +60,7 @@ create table if not exists public.crm_payments (
 create index if not exists crm_jobs_client_idx on public.crm_jobs(client_id);
 create index if not exists crm_jobs_schedule_idx on public.crm_jobs(scheduled_date);
 create index if not exists crm_payments_job_idx on public.crm_payments(job_id);
+create index if not exists crm_leads_client_idx on public.crm_leads(client_id);
 create index if not exists crm_leads_created_idx on public.crm_leads(created_at desc);
 
 -- Membership is administered in the Supabase SQL editor only. No public registration grants access.
