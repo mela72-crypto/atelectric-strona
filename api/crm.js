@@ -165,11 +165,10 @@ module.exports=async function(req,res){
     }
     if(["team-data","mobile-data"].includes(action)&&req.method==="GET"){
       const tables={staff:"crm_staff",assignments:"crm_assignments",entries:"crm_time_entries"};
-      if(who.role==="admin")Object.assign(tables,{rates:"crm_staff_rates",costs:"crm_time_costs",jobs:"crm_jobs",clients:"crm_clients"});
-      if(action==="mobile-data"){
-        if(who.role==="worker")Object.assign(tables,{rates:"crm_staff_rates",costs:"crm_time_costs"});
-        else Object.assign(tables,{payments:"crm_payments",leads:"crm_leads"});
-      }
+      if(who.role==="admin")Object.assign(tables,{rates:"crm_staff_rates",jobs:"crm_jobs",clients:"crm_clients"});
+      // Both installed and desktop apps receive only the worker's own pay, enforced by RLS and response filtering.
+      if(who.role==="worker")Object.assign(tables,{rates:"crm_staff_rates"});
+      else if(action==="mobile-data")Object.assign(tables,{payments:"crm_payments",leads:"crm_leads"});
       const pairs=await Promise.all(Object.entries(tables).map(async([key,table])=>{
         const order=key==="entries"?"&order=started_at.desc":key==="assignments"?"&order=work_date.desc,start_time.desc":key==="jobs"?"&order=created_at.desc":"";
         return [key,checkDb(await call(cfg,"/rest/v1/"+table+"?select="+(key==="clients"?"id,name,phone,city":"*")+order+"&limit=500",{token}),"Nie udało się pobrać danych zespołu.")];
@@ -177,6 +176,17 @@ module.exports=async function(req,res){
       // Always fetch open shifts independently of history limit.
       const open=checkDb(await call(cfg,"/rest/v1/crm_time_entries?select=*&ended_at=is.null&limit=500",{token}));
       const data=Object.fromEntries(pairs);data.entries=[...open,...data.entries.filter(e=>!open.some(o=>o.id===e.id))];
+      if(who.role==="worker"){
+        data.staff=data.staff.filter(s=>s.id===who.staff_id);
+        data.assignments=data.assignments.filter(a=>a.staff_id===who.staff_id);
+        data.entries=data.entries.filter(e=>e.staff_id===who.staff_id);
+        data.rates=data.rates.filter(r=>r.staff_id===who.staff_id);
+      }
+      // Query snapshots for the actual visible entries, not an arbitrary first 500 cost rows.
+      const entryIds=[...new Set(data.entries.map(e=>e.id).filter(id=>typeof id==="string"&&UUID.test(id)))];
+      const costBatches=[];for(let i=0;i<entryIds.length;i+=75)costBatches.push(entryIds.slice(i,i+75));
+      const ownEntries=new Set(entryIds);
+      data.costs=(await Promise.all(costBatches.map(ids=>call(cfg,"/rest/v1/crm_time_costs?select=entry_id,rate_cents&entry_id=in.("+ids.join(",")+")",{token}).then(r=>checkDb(r,"Nie udało się pobrać stawek zapisanych przy pracy."))))).flat().filter(c=>ownEntries.has(c.entry_id));
       if(who.role==="admin")data.invites=checkDb(await call(cfg,"/rest/v1/rpc/crm_staff_invite_status",{method:"POST",token,body:{}}),"Nie udało się pobrać statusu zaproszeń.");
 
       return res.status(200).json({role:who.role,staff_id:who.staff_id||null,name:who.name||"Administrator",data,server_time:new Date().toISOString()});
