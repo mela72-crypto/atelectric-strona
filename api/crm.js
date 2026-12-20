@@ -72,6 +72,8 @@ function enumValue(v,allowed){if(!allowed.includes(v))throw new HttpError(400,"N
 function uuid(v){if(typeof v!=="string"||!UUID.test(v))throw new HttpError(400,"Nieprawidłowy identyfikator.");return v;}
 function cents(v,positive=false){if(!Number.isSafeInteger(v)||v<(positive?1:0)||v>1000000000)throw new HttpError(400,"Nieprawidłowa kwota.");return v;}
 function validDate(v,required=false){if(v==null||v===""){if(required)throw new HttpError(400,"Podaj datę.");return null;}if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v||v<"2000-01-01"||v>"2100-12-31")throw new HttpError(400,"Nieprawidłowa data.");return v;}
+function warsawToday(){return new Date().toLocaleDateString("sv-SE",{timeZone:"Europe/Warsaw"});}
+function datePlus(d,days){return new Date(Date.parse(d)+days*86400000).toISOString().slice(0,10);}
 function validTime(v){if(v==null||v==="")return null;if(typeof v!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw new HttpError(400,"Nieprawidłowa godzina.");return v;}
 function validate(type,v,creating){
   if(!v||typeof v!=="object"||Array.isArray(v))throw new HttpError(400,"Nieprawidłowe pola.");
@@ -163,6 +165,10 @@ module.exports=async function(req,res){
       const result=checkDb(await call(cfg,"/rest/v1/rpc/crm_mobile_push_register",{method:"POST",token,body:{p_role:who.role,p_endpoint:endpoint,p_key:key,p_auth:auth}}));
       if(result!==true)throw new HttpError(409,"Nie udało się zapisać powiadomień. Wyłącz je i włącz ponownie.");return res.status(200).json({ok:true});
     }
+    if(action==="mobile-push-diagnostic"&&req.method==="POST"){
+      const p_stage=enumValue(body.stage,["tap","permission","permission-granted","subscribe","subscribed","register","registered","local-test","test-queued","error"]),p_permission=enumValue(body.permission,["default","granted","denied","unsupported"]),p_error=enumValue(body.error||"",["","TimeoutError","NotAllowedError","NotSupportedError","AbortError","InvalidStateError","InvalidAccessError","SecurityError","NetworkError","TypeError","Error","Other"]);
+      checkDb(await call(cfg,"/rest/v1/rpc/crm_record_push_health",{method:"POST",token,body:{p_role:who.role,p_stage,p_permission,p_error}}));return res.status(200).json({ok:true});
+    }
     if(action==="mobile-push-test"&&req.method==="POST"){
       const endpoint=string(body.endpoint,1600,true);
       checkDb(await call(cfg,"/rest/v1/rpc/crm_mobile_push_test",{method:"POST",token,body:{p_endpoint:endpoint}}),"Nie udało się zlecić testu. Włącz powiadomienia ponownie.");
@@ -195,7 +201,23 @@ module.exports=async function(req,res){
       data.costs=(await Promise.all(costBatches.map(ids=>call(cfg,"/rest/v1/crm_time_costs?select=entry_id,rate_cents&entry_id=in.("+ids.join(",")+")",{token}).then(r=>checkDb(r,"Nie udało się pobrać stawek zapisanych przy pracy."))))).flat().filter(c=>ownEntries.has(c.entry_id));
       if(who.role==="admin")data.invites=checkDb(await call(cfg,"/rest/v1/rpc/crm_staff_invite_status",{method:"POST",token,body:{}}),"Nie udało się pobrać statusu zaproszeń.");
 
+      if(action==="mobile-data"){
+        const start=warsawToday(),end=datePlus(start,13);
+        const av=checkDb(await call(cfg,"/rest/v1/crm_availability?select=*&entry_date=gte."+start+"&entry_date=lte."+end+(who.role==="worker"?"&staff_id=eq."+who.staff_id:"")+"&order=entry_date,staff_id&limit=1000",{token}),"Nie udało się odczytać dostępności.");
+        data.availability=who.role==="worker"?av.filter(r=>r.staff_id===who.staff_id):av;
+      }
       return res.status(200).json({role:who.role,staff_id:who.staff_id||null,name:who.name||"Administrator",data,server_time:new Date().toISOString()});
+    }
+    if(action==="availability-set"&&req.method==="POST"){
+      if(who.role!=="worker")throw new HttpError(403,"Tylko pracownik deklaruje własną dostępność.");
+      const entry_date=validDate(body.date,true),today=warsawToday();
+      if(entry_date<today||entry_date>datePlus(today,13)||typeof body.available!=="boolean")throw new HttpError(400,"Wybierz jeden z najbliższych 14 dni.");
+      const available=body.available,start_time=available?validTime(body.start_time):null,end_time=available?validTime(body.end_time):null;
+      if(Boolean(start_time)!==Boolean(end_time)||(start_time&&start_time>=end_time))throw new HttpError(400,"Podaj poprawny przedział godzin lub zostaw oba pola puste.");
+      const values={staff_id:who.staff_id,entry_date,available,start_time,end_time};
+      const rows=checkDb(await call(cfg,"/rest/v1/crm_availability?on_conflict=staff_id,entry_date",{method:"POST",token,body:values,prefer:"resolution=merge-duplicates,return=representation"}),"Nie udało się zapisać dostępności.");
+      if(!Array.isArray(rows)||rows.length!==1||rows[0].staff_id!==who.staff_id)throw new HttpError(503,"Nie potwierdzono zapisu.");
+      return res.status(200).json({ok:true,record:rows[0]});
     }
     // Operations are separate from payroll; every request uses the caller's RLS context.
     const opsTables={availability:"crm_availability",mileage:"crm_mileage",fuel:"crm_fuel"};
@@ -243,9 +265,9 @@ module.exports=async function(req,res){
       if(type!=="availability"&&entry_date>today)throw new HttpError(400,"Wpisz datę faktycznego przejazdu lub tankowania.");
       const values={staff_id,entry_date,notes:string(v.notes||"",500)};
       if(type==="availability"){
-        const start_time=validTime(v.start_time),end_time=validTime(v.end_time);
+        const available=v.available!==false,start_time=available?validTime(v.start_time):null,end_time=available?validTime(v.end_time):null;
         if(Boolean(start_time)!==Boolean(end_time)||(start_time&&start_time>=end_time))throw new HttpError(400,"Podaj poprawny przedział godzin lub zostaw oba pola puste.");
-        Object.assign(values,{start_time,end_time});
+        Object.assign(values,{available,start_time,end_time});
       }
       if(type==="mileage"){
         const vehicle=enumValue(v.vehicle,["jumper","transporter","mercedes_lift","own","none"]);

@@ -1,3 +1,3 @@
 'use strict';
-// Dispatch notification revision 2.
+// Dispatch notification revision 3.
 importScripts('/mobile/push-worker.js');
