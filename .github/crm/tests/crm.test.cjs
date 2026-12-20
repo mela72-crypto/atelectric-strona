@@ -60,3 +60,11 @@ test("Payment allocation cannot exceed the received amount",async()=>{
  let r=await send(opts("POST","create",{type:"payments",values},{cookie}));assert.equal(r.code,400);
  values.materials_cents=7000;r=await send(opts("POST","create",{type:"payments",values},{cookie}));assert.equal(r.code,200);
 });
+test("Staff directory saves validated contact details and position",async()=>{
+ enabled();const calls=mockFetch();
+ const values={name:"Test profile",user_id:"",active:true,rate_cents:3000,phone:"000000000",email:"staff@example.com",position:"foreman"};
+ let r=await send(opts("POST","team-staff",{id:ID,values},{cookie}));assert.equal(r.code,200);
+ assert(calls.at(-1).url.includes("/rpc/crm_save_staff_profile"));assert.equal(JSON.parse(calls.at(-1).body).p_position,"foreman");
+ values.position="admin";r=await send(opts("POST","team-staff",{id:ID,values},{cookie}));assert.equal(r.code,400);
+ values.position="worker";values.email="not-email";r=await send(opts("POST","team-staff",{id:ID,values},{cookie}));assert.equal(r.code,400);
+});
