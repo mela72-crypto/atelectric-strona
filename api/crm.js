@@ -106,6 +106,14 @@ module.exports=async function(req,res){
       catch(e){if(e.status===401||e.status===403){res.setHeader("Set-Cookie",cookie("",0));return res.status(200).json({configured:true,authenticated:false});}throw e;}
     }
     if(!cfg)throw new HttpError(503,"Panel nie jest jeszcze połączony z bazą. Możesz użyć wersji demonstracyjnej.");
+    if(action==="invite-activate"&&req.method==="POST"){
+      if(!rateCheck(req))throw new HttpError(429,"Zbyt wiele prób. Spróbuj później.");
+      const invite=body.token, password=body.password;
+      if(typeof invite!=="string"||!(/^[0-9a-f]{64}$/).test(invite)||typeof password!=="string"||password.length<12||Buffer.byteLength(password,"utf8")>72)throw new HttpError(400,"Nieprawidłowy link lub hasło. Użyj co najmniej 12 znaków.");
+      const result=await call(cfg,"/functions/v1/crm-invitations",{method:"POST",body:{action:"activate",token:invite,password}});
+      if(!result.ok)throw new HttpError(result.status>=500?503:400,result.status>=500?"Aktywacja chwilowo niedostępna.":"Nie udało się aktywować konta. Link może być nieważny lub hasło nie spełnia wymagań. Skontaktuj się z administratorem.");
+      return res.status(200).json({ok:true,email:result.data.email});
+    }
     if(action==="login"&&req.method==="POST"){
       if(!rateCheck(req)){res.setHeader("Retry-After","600");throw new HttpError(429,"Zbyt wiele prób logowania. Spróbuj później.");}
       const mail=email(body.email),pass=body.password;
@@ -136,6 +144,8 @@ module.exports=async function(req,res){
       // Always fetch open shifts independently of history limit.
       const open=checkDb(await call(cfg,"/rest/v1/crm_time_entries?select=*&ended_at=is.null&limit=500",{token}));
       const data=Object.fromEntries(pairs);data.entries=[...open,...data.entries.filter(e=>!open.some(o=>o.id===e.id))];
+      if(who.role==="admin")data.invites=checkDb(await call(cfg,"/rest/v1/rpc/crm_staff_invite_status",{method:"POST",token,body:{}}),"Nie udało się pobrać statusu zaproszeń.");
+
       return res.status(200).json({role:who.role,staff_id:who.staff_id||null,name:who.name||"Administrator",data,server_time:new Date().toISOString()});
     }
     if(action==="team-clock"&&req.method==="POST"){
@@ -144,6 +154,14 @@ module.exports=async function(req,res){
       checkDb(await call(cfg,"/rest/v1/rpc/crm_clock",{method:"POST",token,body:{p_action,p_assignment}}),"Nie można wykonać tej czynności. Sprawdź bieżący status i odśwież panel.");return res.status(200).json({ok:true});
     }
     if(who.role!=="admin")throw new HttpError(403,"Tylko administrator ma dostęp do tej funkcji.");
+    if(["team-invite","team-revoke-invite"].includes(action)&&req.method==="POST"){
+      const staff_id=uuid(body.id);
+      const result=await call(cfg,"/functions/v1/crm-invitations",{method:"POST",token,body:{action:action==="team-invite"?"issue":"revoke",staff_id}});
+      if(!result.ok)throw new HttpError(result.status>=500?503:400,"Nie udało się zmienić zaproszenia. Sprawdź adres e-mail, aktywność profilu i stan konta.");
+      if(action==="team-invite"&&!(/^[0-9a-f]{64}$/).test(result.data?.token||""))throw new HttpError(502,"Nie udało się utworzyć linku.");
+      return res.status(200).json(result.data);
+    }
+
     if(action==="team-staff"&&req.method==="POST"){
       const v=body.values||{};if(typeof v.active!=="boolean")throw new HttpError(400,"Nieprawidłowy status.");
       const rate=v.rate_cents===null?null:cents(v.rate_cents);if(rate!==null&&rate>100000)throw new HttpError(400,"Nieprawidłowa stawka.");

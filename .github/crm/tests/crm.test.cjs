@@ -74,3 +74,17 @@ test("Manager with individual settlement has a truly null hourly rate",async()=>
  let r=await send(opts("POST","team-staff",{values},{cookie}));assert.equal(r.code,200);
  const payload=JSON.parse(calls.at(-1).body);assert.equal(payload.p_rate,null);assert.equal(payload.p_position,"manager");
 });
+test("Invitation API protects creation and validates activation",async()=>{
+ enabled();const invite="a".repeat(64);let fetches=[];
+ global.fetch=async(url,o)=>{fetches.push(url);
+ if(url.includes("/auth/v1/user"))return response({id:ID});
+ if(url.includes("crm_admins"))return response([{user_id:ID}]);
+ if(url.includes("/functions/v1/crm-invitations"))return response({ok:true,token:invite,email:"test@example.com"});
+ return response([]);
+ };
+ let r=await send(opts("POST","team-invite",{id:ID}));assert.equal(r.code,401);
+ r=await send(opts("POST","team-invite",{id:ID},{cookie}));assert.equal(r.code,200);assert.equal(r.body.token,invite);
+ r=await send(opts("POST","invite-activate",{token:invite,password:"short"}));assert.equal(r.code,400);
+ r=await send(opts("POST","invite-activate",{token:invite,password:"test-only-strong-password"},{origin:"https://evil.example"}));assert.equal(r.code,403);
+ r=await send(opts("POST","invite-activate",{token:invite,password:"test-only-strong-password"}));assert.equal(r.code,200);assert.equal(r.headers["Set-Cookie"],undefined);assert.equal(r.body.token,undefined);
+});
