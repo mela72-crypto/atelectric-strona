@@ -1,0 +1,157 @@
+"use strict";
+const { createHash } = require("node:crypto");
+const COOKIE = "__Host-at-crm";
+const TABLES = { leads:"crm_leads", clients:"crm_clients", jobs:"crm_jobs", payments:"crm_payments" };
+const LIMIT=500; const loginAttempts=new Map();
+const STATUS={leads:["new","contacted","lost","converted"],jobs:["planned","in_progress","done","cancelled"],payments:["received","void"]};
+const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+class HttpError extends Error{constructor(status,message){super(message);this.status=status;}}
+function config(){
+  const url=process.env.SUPABASE_URL||"",key=process.env.SUPABASE_PUBLISHABLE_KEY||process.env.SUPABASE_ANON_KEY||"";
+  if(process.env.CRM_ENABLED!=="true"||!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url.replace(/\/$/,""))||!key)return null;
+  return {url:url.replace(/\/$/,""),key};
+}
+function cookie(token,seconds){return COOKIE+"="+encodeURIComponent(token)+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+Math.max(0,Math.floor(seconds));}
+function tokenFrom(req){const prefix=COOKIE+"=";let raw=String(req.headers.cookie||"").split(";").map(s=>s.trim()).find(s=>s.startsWith(prefix));if(!raw)return "";try{const t=decodeURIComponent(raw.slice(prefix.length));return /^[A-Za-z0-9_.-]{20,3400}$/.test(t)?t:"";}catch{return "";}}
+function validOrigin(req){
+  const origin=String(req.headers.origin||"");
+  const host=String(req.headers.host||"").toLowerCase();
+  const fetchSite=String(req.headers["sec-fetch-site"]||"");
+  if(!host||!/^[a-z0-9.-]+$/.test(host)||origin!=="https://"+host||req.headers["x-at-crm"]!=="1")return false;
+  return !fetchSite||fetchSite==="same-origin"||fetchSite==="none";
+}
+function rateCheck(req){
+  const now=Date.now();
+  for(const [k,v] of loginAttempts){if(v.until<=now)loginAttempts.delete(k);}
+  const ip=String(req.headers["x-forwarded-for"]||req.socket?.remoteAddress||"unknown").split(",")[0].trim();
+  const k=createHash("sha256").update(ip).digest("hex");
+  let v=loginAttempts.get(k)||{count:0,until:now+600000};
+  if(v.count>=8||loginAttempts.size>=10000)return false;
+  loginAttempts.set(k,{count:v.count+1,until:v.until});return true;
+}
+async function call(cfg,path,{method="GET",token="",body,prefer}={}){
+  const headers={apikey:cfg.key,Accept:"application/json"};
+  if(token)headers.Authorization="Bearer "+token;
+  if(body!==undefined)headers["Content-Type"]="application/json";
+  if(prefer)headers.Prefer=prefer;
+  let response;try{response=await fetch(cfg.url+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),signal:AbortSignal.timeout(12000)});}catch{throw new HttpError(503,"Nie można połączyć się z bazą. Spróbuj ponownie.");}
+  let data=null;try{if(response.status!==204)data=await response.json();}catch{}
+  return {ok:response.ok,status:response.status,data};
+}
+async function adminSession(cfg,token){
+  if(!token)throw new HttpError(401,"Zaloguj się.");
+  const user=await call(cfg,"/auth/v1/user",{token});
+  if(!user.ok||!user.data?.id)throw new HttpError(401,"Sesja wygasła. Zaloguj się ponownie.");
+  const member=await call(cfg,"/rest/v1/crm_admins?select=user_id&limit=1",{token});
+  if(!member.ok||!Array.isArray(member.data)||!member.data.some(x=>x.user_id===user.data.id))throw new HttpError(403,"Konto nie ma uprawnień do panelu.");
+  return user.data;
+}
+function bodyOf(req){
+  if(!String(req.headers["content-type"]||"").startsWith("application/json")||Number(req.headers["content-length"]||0)>20000)throw new HttpError(400,"Nieprawidłowe żądanie.");
+  let body=req.body;
+  try{if(typeof body==="string")body=JSON.parse(body);if(!body||typeof body!=="object"||Array.isArray(body)||JSON.stringify(body).length>18000)throw Error();}
+  catch{throw new HttpError(400,"Nieprawidłowe dane.");}
+  return body;
+}
+function string(v,max,required=false){
+  if(typeof v!=="string")throw new HttpError(400,"Uzupełnij wymagane pola.");
+  const s=v.trim();if(s.length>max||(required&&!s))throw new HttpError(400,"Sprawdź długość i zawartość pól.");
+  return s;
+}
+function email(v){const x=string(v,254);if(x&&!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(x))throw new HttpError(400,"Nieprawidłowy e-mail.");return x;}
+function enumValue(v,allowed){if(!allowed.includes(v))throw new HttpError(400,"Nieprawidłowa opcja.");return v;}
+function uuid(v){if(typeof v!=="string"||!UUID.test(v))throw new HttpError(400,"Nieprawidłowy identyfikator.");return v;}
+function cents(v,positive=false){if(!Number.isSafeInteger(v)||v<(positive?1:0)||v>1000000000)throw new HttpError(400,"Nieprawidłowa kwota.");return v;}
+function validDate(v,required=false){if(v==null||v===""){if(required)throw new HttpError(400,"Podaj datę.");return null;}if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString().slice(0,10)!==v||v<"2000-01-01"||v>"2100-12-31")throw new HttpError(400,"Nieprawidłowa data.");return v;}
+function validTime(v){if(v==null||v==="")return null;if(typeof v!=="string"||!/^([01]\d|2[0-3]):[0-5]\d$/.test(v))throw new HttpError(400,"Nieprawidłowa godzina.");return v;}
+function validate(type,v,creating){
+  if(!v||typeof v!=="object"||Array.isArray(v))throw new HttpError(400,"Nieprawidłowe pola.");
+  const common=()=>({name:string(v.name,180,true),email:email(v.email),phone:string(v.phone,60),city:string(v.city,160),notes:string(v.notes,3000)});
+  if(type==="clients")return common();
+  if(type==="leads"){
+    const out={...common(),service:string(v.service,180,true),status:enumValue(v.status,creating?STATUS.leads.filter(x=>x!=="converted"):STATUS.leads)};
+    if(creating)out.source="manual";return out;
+  }
+  if(type==="jobs"){
+    const date=validDate(v.scheduled_date),time=validTime(v.scheduled_time);
+    if(time&&!date)throw new HttpError(400,"Podaj datę terminu, jeśli wybierasz godzinę.");
+    return {client_id:uuid(v.client_id),title:string(v.title,180,true),city:string(v.city,160),status:enumValue(v.status,STATUS.jobs),assigned_to:string(v.assigned_to,160),scheduled_date:date,scheduled_time:time,price_cents:cents(v.price_cents),notes:string(v.notes,3000)};
+  }
+  if(type==="payments")return {job_id:uuid(v.job_id),amount_cents:cents(v.amount_cents,true),paid_on:validDate(v.paid_on,true),method:enumValue(v.method,["Przelew","Gotówka","Inna"]),status:enumValue(v.status,STATUS.payments),notes:string(v.notes,3000)};
+  throw new HttpError(400,"Nieznany typ danych.");
+}
+function checkDb(response,message="Nie udało się zapisać danych. Sprawdź pola i spróbuj ponownie."){
+  if(response.ok)return response.data;
+  if(response.status===401)throw new HttpError(401,"Sesja wygasła.");
+  if(response.status===403)throw new HttpError(403,"Brak uprawnień.");
+  if(response.status>=500)throw new HttpError(503,"Baza danych jest chwilowo niedostępna.");
+  throw new HttpError(400,message);
+}
+module.exports=async function(req,res){
+  res.setHeader("Cache-Control","private, no-store, max-age=0");
+  res.setHeader("X-Content-Type-Options","nosniff");
+  res.setHeader("X-Robots-Tag","noindex, nofollow");
+  try{
+    if(!["GET","POST"].includes(req.method)){res.setHeader("Allow","GET, POST");throw new HttpError(405,"Niedozwolona metoda.");}
+    const cfg=config();
+    const body=req.method==="POST"?bodyOf(req):{};
+    const action=req.method==="GET"?new URL(req.url,"https://crm.invalid").searchParams.get("action"):body.action;
+    if(req.method==="POST"&&!validOrigin(req))throw new HttpError(403,"Niedozwolone źródło żądania.");
+    if(action==="session"&&req.method==="GET"){
+      if(!cfg)return res.status(200).json({configured:false,authenticated:false});
+      try{await adminSession(cfg,tokenFrom(req));return res.status(200).json({configured:true,authenticated:true});}
+      catch(e){if(e.status===401||e.status===403){res.setHeader("Set-Cookie",cookie("",0));return res.status(200).json({configured:true,authenticated:false});}throw e;}
+    }
+    if(!cfg)throw new HttpError(503,"Panel nie jest jeszcze połączony z bazą. Możesz użyć wersji demonstracyjnej.");
+    if(action==="login"&&req.method==="POST"){
+      if(!rateCheck(req)){res.setHeader("Retry-After","600");throw new HttpError(429,"Zbyt wiele prób logowania. Spróbuj później.");}
+      const mail=email(body.email),pass=body.password;
+      if(!mail||typeof pass!=="string"||pass.length<1||pass.length>256)throw new HttpError(400,"Podaj e-mail i hasło.");
+      const result=await call(cfg,"/auth/v1/token?grant_type=password",{method:"POST",body:{email:mail,password:pass}});
+      if(!result.ok)throw new HttpError(result.status===429?429:401,result.status===429?"Zbyt wiele prób. Spróbuj później.":"Nieprawidłowe dane logowania lub brak dostępu.");
+      const token=result.data?.access_token;
+      if(typeof token!=="string"||!/^[A-Za-z0-9_.-]{20,3400}$/.test(token))throw new HttpError(502,"Nie udało się rozpocząć sesji.");
+      await adminSession(cfg,token);
+      const ttl=Math.min(3600,Number(result.data.expires_in)||3600);
+      res.setHeader("Set-Cookie",cookie(token,ttl));
+      return res.status(200).json({ok:true});
+    }
+    if(action==="logout"&&req.method==="POST"){
+      // Clear the browser session even if upstream logout is unavailable. Access tokens expire within one hour.
+      const token=tokenFrom(req);
+      if(token)try{await call(cfg,"/auth/v1/logout?scope=local",{method:"POST",token});}catch{}
+      res.setHeader("Set-Cookie",cookie("",0));return res.status(200).json({ok:true});
+    }
+    const token=tokenFrom(req);await adminSession(cfg,token);
+    if(action==="data"&&req.method==="GET"){
+      const pairs=await Promise.all(Object.entries(TABLES).map(async([key,table])=>{
+        const r=await call(cfg,"/rest/v1/"+table+"?select=*&order=created_at.desc&limit="+LIMIT,{token});return [key,checkDb(r,"Nie udało się pobrać danych.")];}));
+      return res.status(200).json({data:Object.fromEntries(pairs)});
+    }
+    if(["create","update"].includes(action)&&req.method==="POST"){
+      const type=body.type;if(!Object.hasOwn(TABLES,type))throw new HttpError(400,"Nieznany typ danych.");
+      const creating=action==="create",values=validate(type,body.values,creating);
+      let path="/rest/v1/"+TABLES[type],method="POST";
+      if(!creating){
+        const id=uuid(body.id);method="PATCH";path+="?id=eq."+id;
+        if(type==="leads"){
+          const current=checkDb(await call(cfg,path+"&select=status,job_id",{token}));
+          if(!Array.isArray(current)||current.length!==1)throw new HttpError(404,"Nie znaleziono wpisu.");
+          if((current[0].job_id||current[0].status==="converted")&&values.status!=="converted")throw new HttpError(400,"Zapytanie jest już połączone ze zleceniem.");
+          if(!current[0].job_id&&values.status==="converted")throw new HttpError(400,"Użyj funkcji Utwórz zlecenie.");
+        }
+      }
+      const result=checkDb(await call(cfg,path,{method,token,body:values,prefer:"return=representation"}));
+      if(!Array.isArray(result)||result.length!==1)throw new HttpError(404,"Nie znaleziono wpisu.");
+      return res.status(200).json({ok:true});
+    }
+    if(action==="convert"&&req.method==="POST"){
+      checkDb(await call(cfg,"/rest/v1/rpc/crm_convert_lead",{method:"POST",token,body:{lead_id:uuid(body.id)}}),"Nie udało się przekształcić zapytania.");
+      return res.status(200).json({ok:true});
+    }
+    throw new HttpError(400,"Nieznana operacja.");
+  }catch(error){
+    if(!(error instanceof HttpError))console.error("CRM unexpected error",error?.name||"Error");
+    return res.status(error instanceof HttpError?error.status:500).json({message:error instanceof HttpError?error.message:"Wystąpił błąd panelu."});
+  }
+};

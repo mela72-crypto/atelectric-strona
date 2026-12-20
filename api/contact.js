@@ -28,6 +28,20 @@ function limit(req){
  a.count++;attempts.set(key,a);globalCount++;return true;
 }
 const isEmail=s=>typeof s==="string"&&s.length<=254&&/^[^\s@,;<>:"\\]+@[a-zA-Z0-9](?:[a-zA-Z0-9.-]*[a-zA-Z0-9])?\.[a-zA-Z]{2,63}$/.test(s);
+// Optional CRM intake. Never activate in previews; email remains the primary delivery path.
+async function captureCrm(body,spec){
+ if(process.env.VERCEL_ENV!=="production"||process.env.CRM_ENABLED!=="true"||process.env.CRM_CAPTURE_ENABLED!=="true")return;
+ const url=String(process.env.SUPABASE_URL||"").replace(/\/$/,"");
+ const key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+ if(!/^https:\/\/[a-z0-9-]+\.supabase\.co$/.test(url)||!key){console.warn("CRM intake not configured");return;}
+ const fields=body.fields.map(([label,value])=>[label,value.trim()]).filter(([,value])=>value);
+ const field=(...names)=>fields.find(([label])=>names.includes(label))?.[1]||"";
+ const row={name:field("Imię lub firma").slice(0,180),email:body.email,phone:field("Telefon").slice(0,60),city:field("Miejscowość","Miejsce awarii").slice(0,160),service:(field("Usługa","Rodzaj pomiarów","Rodzaj usterki","Sprzęt")||spec.type).slice(0,180),notes:field("Dodatkowe informacje","Opis usterki","Zakres prac","Informacje o zasilaniu","Doświadczenie").slice(0,3000),fields,source:"website",status:"new",page:body.page};
+ try{
+  const result=await fetch(url+"/rest/v1/crm_leads",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:"return=minimal"},body:JSON.stringify(row),signal:AbortSignal.timeout(6000)});
+  if(!result.ok)console.warn("CRM intake failed",result.status);
+ }catch{console.warn("CRM intake unavailable");}
+}
 module.exports=async function(req,res){
  res.setHeader("Cache-Control","no-store");
  res.setHeader("X-Content-Type-Options","nosniff");
@@ -54,9 +68,11 @@ module.exports=async function(req,res){
  try{
   const result=await transport.sendMail({from:{name:"Formularz A.T.-ELECTRIC",address:recipient},to:recipient,replyTo:{address:body.email},subject,text:["Nowe zapytanie z formularza A.T.-ELECTRIC","E-mail klienta: "+body.email,"",...rows,"","Podstrona: https://www.atelectric.pl/"+body.page].join("\n")});
   if(!result.accepted?.length)return res.status(502).json({ok:false,message:"Serwer pocztowy nie przyjął wiadomości."});
+  await captureCrm(body,spec);
   return res.status(200).json({ok:true});
  }catch(err){
   console.warn("Contact SMTP failed",String(err.code||"SMTP_ERROR"));
   return res.status(502).json({ok:false,message:"Nie udało się potwierdzić wysyłki. Spróbuj ponownie lub wybierz WhatsApp."});
  }finally{transport.close()}
 };
+

@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="referrer" content="no-referrer">
+  <title>A.T.-ELECTRIC | Panel firmowy</title>
+  <link rel="icon" href="/img/logo.jpg" type="image/jpeg">
+  <link rel="stylesheet" href="/admin/crm.css">
+  <script src="/admin/crm.js" defer></script>
+</head>
+<body>
+  <main id="login" class="login-layout">
+    <section class="login-brand">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">AT</span><div><strong>A.T.-ELECTRIC</strong><small>Panel firmowy</small></div></div>
+      <h1>Praca pod kontrolą.</h1>
+      <p>Zapytania klientów, zlecenia, terminy i rozliczenia w jednym miejscu.</p>
+    </section>
+    <section class="login-card">
+      <div class="brand mobile-brand"><span class="brand-mark" aria-hidden="true">AT</span><div><strong>A.T.-ELECTRIC</strong><small>Panel firmowy</small></div></div>
+      <h2>Zaloguj się</h2>
+      <p class="muted" id="login-description">Dostęp wyłącznie dla uprawnionych osób.</p>
+      <form id="login-form">
+        <label for="email">E-mail</label><input id="email" name="email" type="email" autocomplete="username" required maxlength="254">
+        <label for="password">Hasło</label><input id="password" name="password" type="password" autocomplete="current-password" required maxlength="256">
+        <button class="primary" type="submit">Zaloguj</button>
+      </form>
+      <p id="login-error" class="feedback" role="status"></p>
+      <button id="demo-button" class="secondary demo-button" type="button">Zobacz wersję demonstracyjną</button>
+      <p class="muted demo-note">Podgląd zawiera fikcyjne dane i nie zapisuje zmian.</p>
+    </section>
+  </main>
+  <div id="app" class="app" hidden>
+    <aside class="sidebar">
+      <div class="brand"><span class="brand-mark" aria-hidden="true">AT</span><div><strong>A.T.-ELECTRIC</strong><small>Panel firmowy</small></div></div>
+      <nav id="nav" aria-label="Menu panelu">
+        <button data-view="dashboard" class="active" aria-current="page"><span class="nav-icon">▦</span>Pulpit</button>
+        <button data-view="leads"><span class="nav-icon">✉</span>Zapytania <span id="lead-count" class="nav-count"></span></button>
+        <button data-view="clients"><span class="nav-icon">◎</span>Klienci</button>
+        <button data-view="jobs"><span class="nav-icon">▤</span>Zlecenia</button>
+        <button data-view="calendar"><span class="nav-icon">▣</span>Terminy</button>
+        <button data-view="payments"><span class="nav-icon">≋</span>Rozliczenia</button>
+      </nav>
+      <div class="side-bottom"><a href="https://vercel.com/mela72-cryptos-projects/atelectric-strona/analytics" target="_blank" rel="noopener noreferrer">Statystyki strony ↗</a><button type="button" id="logout" class="logout">Wyloguj</button></div>
+    </aside>
+    <main class="main">
+      <header class="topbar"><div><p class="eyebrow">A.T.-ELECTRIC / CRM</p><h1 id="page-title">Pulpit</h1></div><div class="top-actions"><span id="mode-label" class="mode-label"></span><button id="refresh" class="secondary">Odśwież</button></div></header>
+      <div id="demo-banner" class="demo-banner" hidden>TRYB DEMO — dane są przykładowe, a zmiany znikną po zamknięciu lub odświeżeniu strony.</div>
+      <p id="status" role="status" class="feedback"></p>
+      <section id="view" aria-live="polite"></section>
+    </main>
+  </div>
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="edit-form">
+      <div class="dialog-head"><h2 id="editor-title">Nowy wpis</h2><button type="button" id="close-editor" class="icon-button" aria-label="Zamknij">×</button></div>
+      <div id="editor-fields" class="form-grid"></div>
+      <p id="editor-error" class="feedback" role="status"></p>
+      <div class="dialog-actions"><button type="button" id="cancel-editor" class="secondary">Anuluj</button><button type="submit" class="primary" id="save-editor">Zapisz</button></div>
+    </form>
+  </dialog>
+</body>
+</html>
