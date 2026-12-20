@@ -14,3 +14,11 @@ test('Fleet: invalid time, fuel and mileage are rejected; admin may log company 
 r=await req('ops-save',{type:'mileage',values:{staff_id:own,entry_date:'2026-01-01',vehicle:'none',km_tenths:5,lift:true,excavator:false}});assert.equal(r.code,400);
 r=await req('ops-save',{type:'fuel',values:{entry_date:'2026-01-01',vehicle:'excavator',amount_cents:0}});assert.equal(r.code,400);
 r=await req('ops-save',{type:'fuel',values:{entry_date:'2026-01-01',vehicle:'excavator',amount_cents:35000,liters_hundredths:5000}});assert.equal(r.code,200);assert.equal(calls.at(-1).body.staff_id,null);});
+test('Dispatch: worker can report own response and odometer, admin cannot impersonate worker',async()=>{const calls=mock();let r=await req('ops-drive',{drive:'start',vehicle:'jumper',odometer:123456,assignment_id:record,staff_id:other});assert.equal(r.code,200);assert.equal(calls.at(-1).body.p_odometer,123456);assert.equal(calls.at(-1).body.p_staff_id,undefined);
+r=await req('ops-drive',{drive:'end',odometer:123498});assert.equal(r.code,200);assert.equal(calls.at(-1).body.p_action,'end');
+assert.equal((await req('ops-drive',{drive:'end',odometer:-1})).code,400);
+r=await req('ops-respond',{id:record,revision:1,response:'available',staff_id:other});assert.equal(r.code,200);assert.equal(calls.at(-1).body.p_response,'available');
+assert.equal((await req('ops-respond',{id:record,revision:0,response:'available'})).code,400);
+assert.equal((await req('team-complete',{id:record,notes:'Done'})).code,200);
+assert.equal((await req('ops-close-offer',{id:record})).code,403);
+mock(true);assert.equal((await req('ops-drive',{drive:'end',odometer:123498})).code,403);assert.equal((await req('ops-respond',{id:record,revision:1,response:'available'})).code,403);assert.equal((await req('team-complete',{id:record})).code,403);assert.equal((await req('ops-close-offer',{id:record})).code,200);});

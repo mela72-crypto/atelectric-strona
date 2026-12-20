@@ -163,8 +163,13 @@ module.exports=async function(req,res){
       const result=checkDb(await call(cfg,"/rest/v1/rpc/crm_mobile_push_register",{method:"POST",token,body:{p_role:who.role,p_endpoint:endpoint,p_key:key,p_auth:auth}}));
       if(result!==true)throw new HttpError(409,"Nie udało się zapisać powiadomień. Wyłącz je i włącz ponownie.");return res.status(200).json({ok:true});
     }
+    if(action==="mobile-push-test"&&req.method==="POST"){
+      const endpoint=string(body.endpoint,1600,true);
+      checkDb(await call(cfg,"/rest/v1/rpc/crm_mobile_push_test",{method:"POST",token,body:{p_endpoint:endpoint}}),"Nie udało się zlecić testu. Włącz powiadomienia ponownie.");
+      return res.status(200).json({ok:true});
+    }
     if(["team-data","mobile-data"].includes(action)&&req.method==="GET"){
-      const tables={staff:"crm_staff",assignments:"crm_assignments",entries:"crm_time_entries"};
+      const tables={staff:"crm_staff",assignments:"crm_assignments",entries:"crm_time_entries",completions:"crm_assignment_completions"};
       if(who.role==="admin")Object.assign(tables,{rates:"crm_staff_rates",jobs:"crm_jobs",clients:"crm_clients"});
       // Both installed and desktop apps receive only the worker's own pay, enforced by RLS and response filtering.
       if(who.role==="worker")Object.assign(tables,{rates:"crm_staff_rates"});
@@ -180,6 +185,7 @@ module.exports=async function(req,res){
         data.staff=data.staff.filter(s=>s.id===who.staff_id);
         data.assignments=data.assignments.filter(a=>a.staff_id===who.staff_id);
         data.entries=data.entries.filter(e=>e.staff_id===who.staff_id);
+        data.completions=data.completions.filter(e=>e.staff_id===who.staff_id);
         data.rates=data.rates.filter(r=>r.staff_id===who.staff_id);
       }
       // Query snapshots for the actual visible entries, not an arbitrary first 500 cost rows.
@@ -211,7 +217,17 @@ module.exports=async function(req,res){
         allRows("/rest/v1/crm_assignments?select=id,staff_id,title,work_date,start_time,status&work_date=gte."+from+"&work_date=lt."+next+own+"&order=work_date,start_time,id")
       ]);
       if(who.role==="worker"){for(let i=0;i<3;i++)result[i]=result[i].filter(x=>x.staff_id===who.staff_id);result[3]=result[3].filter(x=>x.id===who.staff_id);result[4]=result[4].filter(x=>x.staff_id===who.staff_id);}
-      return res.status(200).json({role:who.role,staff_id:who.staff_id||null,data:Object.fromEntries(["availability","mileage","fuel","staff","assignments"].map((k,i)=>[k,result[i]]))});
+      const prevDay=new Date(Date.parse(from)-86400000).toISOString().slice(0,10),nextDay=new Date(Date.parse(next)+86400000).toISOString().slice(0,10);
+      let [drives,offers]=await Promise.all([
+        allRows("/rest/v1/crm_drive_sessions?select=*&or=(ended_at.is.null,and(started_at.gte."+prevDay+",started_at.lt."+nextDay+"))"+own+"&order=started_at.desc,id.desc"),
+        allRows("/rest/v1/crm_job_offers?select=*"+(who.role==="worker"?"&is_open=eq.true":"&scheduled_date=gte."+from+"&scheduled_date=lt."+next)+"&order=scheduled_date,scheduled_time,id")
+      ]);
+      if(who.role==="worker")drives=drives.filter(r=>r.staff_id===who.staff_id);
+      drives=drives.filter(r=>!r.ended_at||new Date(r.started_at).toLocaleDateString("sv-SE",{timeZone:"Europe/Warsaw"}).startsWith(period));
+      const ids=offers.map(o=>o.id).filter(id=>UUID.test(id)),responseBatches=[];
+      for(let i=0;i<ids.length;i+=75)responseBatches.push(allRows("/rest/v1/crm_job_responses?select=*&offer_id=in.("+ids.slice(i,i+75).join(",")+")"+own+"&order=offer_id,staff_id"));
+      let responses=(await Promise.all(responseBatches)).flat();if(who.role==="worker")responses=responses.filter(r=>r.staff_id===who.staff_id);
+      return res.status(200).json({role:who.role,staff_id:who.staff_id||null,data:{...Object.fromEntries(["availability","mileage","fuel","staff","assignments"].map((k,i)=>[k,result[i]])),drives,offers,responses}});
     }
     if(["ops-save","ops-delete"].includes(action)&&req.method==="POST"){
       const type=enumValue(body.type,Object.keys(opsTables)),table=opsTables[type],id=body.id?uuid(body.id):null;
@@ -252,12 +268,38 @@ module.exports=async function(req,res){
       if(!Array.isArray(rows)||rows.length!==1)throw new HttpError(404,"Nie znaleziono wpisu.");
       return res.status(200).json({ok:true});
     }
+    if(action==="ops-drive"&&req.method==="POST"){
+      if(who.role!=="worker")throw new HttpError(403,"Tylko kierowca może rejestrować swoją jazdę.");
+      const p_action=enumValue(body.drive,["start","end"]),p_odometer=body.odometer;
+      if(!Number.isInteger(p_odometer)||p_odometer<0||p_odometer>9999999)throw new HttpError(400,"Podaj poprawny stan licznika w pełnych kilometrach.");
+      const p_assignment=p_action==="start"&&body.assignment_id?uuid(body.assignment_id):null,p_vehicle=p_action==="start"?enumValue(body.vehicle,["jumper","transporter","mercedes_lift","own"]):null,p_notes=p_action==="start"?string(body.notes||"",500):"";
+      if(p_action==="start"&&!p_assignment&&!p_notes)throw new HttpError(400,"Wybierz zlecenie albo wpisz cel jazdy.");
+      checkDb(await call(cfg,"/rest/v1/rpc/crm_drive",{method:"POST",token,body:{p_action,p_assignment,p_vehicle,p_odometer,p_notes}}),p_action==="start"?"Nie można rozpocząć jazdy. Sprawdź przydział i czy pojazd nie jest już w użyciu.":"Nie można zakończyć jazdy. Sprawdź stan końcowy licznika (nie mniejszy od początkowego, maks. 2000 km różnicy).");
+      return res.status(200).json({ok:true});
+    }
+    if(action==="ops-respond"&&req.method==="POST"){
+      if(who.role!=="worker")throw new HttpError(403,"Tylko pracownik odpowiada na ofertę.");
+      const p_offer=uuid(body.id),p_revision=body.revision,p_response=enumValue(body.response,["available","unavailable"]);
+      if(!Number.isInteger(p_revision)||p_revision<1)throw new HttpError(400,"Odśwież ofertę.");
+      checkDb(await call(cfg,"/rest/v1/rpc/crm_respond_offer",{method:"POST",token,body:{p_offer,p_revision,p_response}}),"Oferta jest nieaktualna. Odśwież i spróbuj ponownie.");
+      return res.status(200).json({ok:true});
+    }
+    if(action==="team-complete"&&req.method==="POST"){
+      if(who.role!=="worker")throw new HttpError(403,"Tylko pracownik zgłasza wykonanie przydziału.");
+      checkDb(await call(cfg,"/rest/v1/rpc/crm_complete_assignment",{method:"POST",token,body:{p_assignment:uuid(body.id),p_notes:string(body.notes||"",500)}}),"Najpierw zakończ i zapisz czas pracy z tego zlecenia.");
+      return res.status(200).json({ok:true});
+    }
     if(action==="team-clock"&&req.method==="POST"){
       if(who.role!=="worker")throw new HttpError(403,"Zaloguj się na konto pracownika.");
       const p_action=enumValue(body.clock,["start","pause","resume","stop"]),p_assignment=uuid(body.assignment_id);
       checkDb(await call(cfg,"/rest/v1/rpc/crm_clock",{method:"POST",token,body:{p_action,p_assignment}}),"Nie można wykonać tej czynności. Sprawdź bieżący status i odśwież panel.");return res.status(200).json({ok:true});
     }
     if(who.role!=="admin")throw new HttpError(403,"Tylko administrator ma dostęp do tej funkcji.");
+    if(action==="ops-close-offer"&&req.method==="POST"){
+      const id=uuid(body.id);const r=checkDb(await call(cfg,"/rest/v1/crm_job_offers?id=eq."+id,{method:"PATCH",token,body:{is_open:false},prefer:"return=representation"}));
+      if(!Array.isArray(r)||r.length!==1)throw new HttpError(404,"Nie znaleziono oferty.");
+      return res.status(200).json({ok:true});
+    }
     if(["team-invite","team-revoke-invite"].includes(action)&&req.method==="POST"){
       const staff_id=uuid(body.id);
       const result=await call(cfg,"/functions/v1/crm-invitations",{method:"POST",token,body:{action:action==="team-invite"?"issue":"revoke",staff_id}});
