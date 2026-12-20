@@ -155,7 +155,7 @@ module.exports=async function(req,res){
     const token=tokenFrom(req);const who=await identity(cfg,token);
     if(action==="mobile-push-key"&&req.method==="GET"){
       const key=checkDb(await call(cfg,"/rest/v1/rpc/crm_mobile_push_key",{method:"POST",token,body:{p_role:who.role}}));
-      return res.status(200).json({key:typeof key==="string"?key:null});
+      return res.status(200).json({key:typeof key==="string"?key:null,role:who.role});
     }
     if(["mobile-push-register","mobile-push-unregister"].includes(action)&&req.method==="POST"){
       const endpoint=string(body.endpoint,1600,true);
@@ -207,6 +207,17 @@ module.exports=async function(req,res){
         data.availability=who.role==="worker"?av.filter(r=>r.staff_id===who.staff_id):av;
       }
       return res.status(200).json({role:who.role,staff_id:who.staff_id||null,name:who.name||"Administrator",data,server_time:new Date().toISOString()});
+    }
+    // A lightweight foreground inbox independent of payroll and push enrollment.
+    if(action==="mobile-offers"&&req.method==="GET"){
+      if(who.role!=="worker")throw new HttpError(403,"Skrzynka nowych zleceń jest dostępna dla pracowników.");
+      const offers=checkDb(await call(cfg,"/rest/v1/crm_job_offers?select=id,title,city,scheduled_date,scheduled_time,is_open,revision&is_open=eq.true&order=scheduled_date,scheduled_time,id&limit=100",{token}),"Nie udało się odczytać nowych zleceń.");
+      const ids=offers.map(o=>o.id).filter(id=>UUID.test(id)),responses=[];
+      for(let i=0;i<ids.length;i+=75){
+        const batch=checkDb(await call(cfg,"/rest/v1/crm_job_responses?select=offer_id,staff_id,revision,response&offer_id=in.("+ids.slice(i,i+75).join(",")+")&staff_id=eq."+who.staff_id,{token}));
+        responses.push(...batch.filter(r=>r.staff_id===who.staff_id));
+      }
+      return res.status(200).json({offers,responses,server_time:new Date().toISOString()});
     }
     if(action==="availability-set"&&req.method==="POST"){
       if(who.role!=="worker")throw new HttpError(403,"Tylko pracownik deklaruje własną dostępność.");

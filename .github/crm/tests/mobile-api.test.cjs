@@ -24,3 +24,7 @@ test('availability quick-save owns the staff identity and validates time and day
  assert.equal((await request('mobile-push-diagnostic',{stage:'subscribe',permission:'granted',error:'secret arbitrary text'},access)).code,400);
  mock(true);assert.equal((await request('availability-set',{date,available:true},access)).code,403);
 });
+test('foreground inbox is worker-only and reads only own responses',async()=>{
+ const calls=mock();let r=await request('mobile-offers',undefined,access);assert.equal(r.code,200);assert.deepEqual(r.body.offers,[]);assert(calls.some(c=>c.url.includes('crm_job_offers?select=id,title,city,scheduled_date,scheduled_time,is_open,revision')));assert(!calls.some(c=>c.url.includes('/crm_jobs?')));
+ mock(true);r=await request('mobile-offers',undefined,access);assert.equal(r.code,403);
+});
