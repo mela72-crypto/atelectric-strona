@@ -53,6 +53,7 @@ test("Worker cannot read admin data, other costs or manage staff, but can clock"
  r=await send(opts("GET","team-data",{},{cookie}));assert.equal(r.code,200);assert.deepEqual(Object.keys(r.body.data),["staff","assignments","entries","rates","costs"]);assert.deepEqual(r.body.data.rates,[{staff_id:ID,rate_cents:2500}]);assert.deepEqual(r.body.data.costs,[{entry_id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",rate_cents:2500}]);assert.equal(r.body.data.entries.length,1);assert(!calls.some(x=>/crm_jobs|crm_clients|crm_payments/.test(x)));
  r=await send(opts("GET","data",{},{cookie}));assert.equal(r.code,403);
  r=await send(opts("POST","team-review",{id:ID,status:"approved"},{cookie}));assert.equal(r.code,403);
+ r=await send(opts("POST","delete",{type:"jobs",id:ID},{cookie}));assert.equal(r.code,403);assert(!calls.some(x=>x.includes("crm_delete_record")));
  r=await send(opts("POST","team-staff",{values:{}},{cookie}));assert.equal(r.code,403);
  r=await send(opts("POST","team-clock",{clock:"start",assignment_id:ID},{cookie}));assert.equal(r.code,200);
  assert(calls.at(-1).includes("/rpc/crm_clock"));
@@ -90,4 +91,14 @@ test("Invitation API protects creation and validates activation",async()=>{
  r=await send(opts("POST","invite-activate",{token:invite,password:"short"}));assert.equal(r.code,400);
  r=await send(opts("POST","invite-activate",{token:invite,password:"test-only-strong-password"},{origin:"https://evil.example"}));assert.equal(r.code,403);
  r=await send(opts("POST","invite-activate",{token:invite,password:"test-only-strong-password"}));assert.equal(r.code,200);assert.equal(r.headers["Set-Cookie"],undefined);assert.equal(r.body.token,undefined);
+});
+
+test("Admin deletion is validated and protects linked history",async()=>{
+ enabled();let result="deleted",calls=[];
+ global.fetch=async(url,o)=>{calls.push(url);if(url.includes("/auth/v1/user"))return response({id:ID});if(url.includes("crm_admins"))return response([{user_id:ID}]);if(url.includes("crm_delete_record"))return response(result);return response([]);};
+ let r=await send(opts("POST","delete",{type:"jobs",id:ID},{cookie}));assert.equal(r.code,200);assert(calls.at(-1).endsWith("crm_delete_record"));
+ result="protected";r=await send(opts("POST","delete",{type:"assignments",id:ID},{cookie}));assert.equal(r.code,409);
+ result="missing";r=await send(opts("POST","delete",{type:"jobs",id:ID},{cookie}));assert.equal(r.code,404);
+ r=await send(opts("POST","delete",{type:"payments",id:ID},{cookie}));assert.equal(r.code,400);
+ r=await send(opts("POST","delete",{type:"jobs",id:"bad"},{cookie}));assert.equal(r.code,400);
 });

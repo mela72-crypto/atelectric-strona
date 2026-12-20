@@ -226,6 +226,14 @@ module.exports=async function(req,res){
       if(review_status==="rejected"&&!review_note)throw new HttpError(400,"Podaj przyczynę odrzucenia.");
       const result=checkDb(await call(cfg,"/rest/v1/crm_time_entries?id=eq."+id+"&ended_at=not.is.null",{method:"PATCH",token,body:{review_status,review_note,reviewed_at:review_status==="pending"?null:new Date().toISOString()},prefer:"return=representation"}));if(!Array.isArray(result)||result.length!==1)throw new HttpError(404,"Nie znaleziono zakończonego wpisu.");return res.status(200).json({ok:true});
     }
+    if(action==="delete"&&req.method==="POST"){
+      const p_kind=enumValue(body.type,["jobs","assignments"]),p_id=uuid(body.id);
+      const result=checkDb(await call(cfg,"/rest/v1/rpc/crm_delete_record",{method:"POST",token,body:{p_kind,p_id}}));
+      if(result==="protected")throw new HttpError(409,"Nie można usunąć wpisu z powiązanymi godzinami, wpłatami lub zapytaniem. Zachowaj historię.");
+      if(result==="missing")throw new HttpError(404,"Nie znaleziono wpisu.");
+      if(result!=="deleted")throw new HttpError(503,"Nie potwierdzono usunięcia.");
+      return res.status(200).json({ok:true});
+    }
     if(action==="data"&&req.method==="GET"){
       const pairs=await Promise.all(Object.entries(TABLES).map(async([key,table])=>{
         const r=await call(cfg,"/rest/v1/"+table+"?select=*&order=created_at.desc&limit="+LIMIT,{token});return [key,checkDb(r,"Nie udało się pobrać danych.")];}));

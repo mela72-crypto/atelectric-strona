@@ -23,7 +23,7 @@
   const paid=job=>state.data.payments.filter(p=>p.job_id===job&&p.status==="received").reduce((n,p)=>n+Number(p.amount_cents),0);
   const blankData=()=>({leads:[],clients:[],jobs:[],payments:[]});
   function feedback(node,message,type=""){node.textContent=message||"";node.className="feedback "+type;}
-  function actionButton(action,type,key,text,primary=false){return '<button type="button" class="small-button'+(primary?' action':'')+'" data-action="'+escape(action)+'" data-type="'+escape(type)+'" data-id="'+escape(key)+'">'+escape(text)+'</button>';}
+  function actionButton(action,type,key,text,primary=false){return '<button type="button" class="small-button'+(primary?' action':'')+(action==='delete'?' danger-delete':'')+'" data-action="'+escape(action)+'" data-type="'+escape(type)+'" data-id="'+escape(key)+'">'+escape(text)+'</button>';}
   function makeDemo(){
     const a=id(),b=id(),j=id(),k=id();
     return {leads:[
@@ -47,6 +47,7 @@
     }
     const items=state.data[payload.type];if(!items)throw Error("Nieznany typ wpisu.");
     if(a==="create"){items.unshift({...payload.values,id:id(),created_at:now(),...(payload.type==="leads"?{source:"manual",fields:[]}: {})});return {ok:true};}
+    if(a==="delete"){if(payload.type!=="jobs"||state.data.payments.some(p=>p.job_id===payload.id)||state.data.leads.some(l=>l.job_id===payload.id))throw Error("Nie można usunąć powiązanego zlecenia.");const i=items.findIndex(x=>x.id===payload.id);if(i<0)throw Error("Nie znaleziono wpisu.");items.splice(i,1);return {ok:true};}
     if(a==="update"){const x=items.find(r=>r.id===payload.id);if(!x)throw Error("Nie znaleziono wpisu.");Object.assign(x,payload.values);return {ok:true};}
     throw Error("Niedostępna operacja w demo.");
   }
@@ -126,7 +127,7 @@
       let cols;
       if(type==="leads")cols=[td(strong(x.name,[x.email,x.phone].filter(Boolean).join(" · "))),td(strong(x.service,source(x))),cell(x.city),td(badge(x.status)),cell(date(x.created_at)),td(actionButton("edit",type,x.id,"Otwórz")+(["new","contacted"].includes(x.status)?actionButton("convert",type,x.id,"Utwórz zlecenie",true):""))];
       if(type==="clients")cols=[td(strong(x.name,x.notes)),td(strong(x.email,x.phone)),cell(x.city),cell(String(state.data.jobs.filter(j=>j.client_id===x.id).length)),td(actionButton("edit",type,x.id,"Edytuj"))];
-      if(type==="jobs")cols=[td(strong(x.title,clientName(x.client_id))),td(strong(date(x.scheduled_date),time(x.scheduled_time))),cell(x.assigned_to),td(strong(money(x.price_cents),"Do zapłaty: "+money(Math.max(0,Number(x.price_cents)-paid(x.id))))),td(badge(x.status)),td(actionButton("edit",type,x.id,"Edytuj")+actionButton("add-payment",type,x.id,"Wpłata",true))];
+      if(type==="jobs")cols=[td(strong(x.title,clientName(x.client_id))),td(strong(date(x.scheduled_date),time(x.scheduled_time))),cell(x.assigned_to),td(strong(money(x.price_cents),"Do zapłaty: "+money(Math.max(0,Number(x.price_cents)-paid(x.id))))),td(badge(x.status)),td(actionButton("edit",type,x.id,"Edytuj")+actionButton("add-payment",type,x.id,"Wpłata",true)+actionButton("delete",type,x.id,"Usuń"))];
       if(type==="payments")cols=[cell(jobName(x.job_id)),td(strong(money(x.amount_cents),"Towar: "+money(x.materials_cents||0))+"<small>Firma: "+escape(money(Number(x.amount_cents)-Number(x.materials_cents||0)))+"</small>"),cell(date(x.paid_on)),cell(x.method),td(badge(x.status)),td(actionButton("edit",type,x.id,"Edytuj"))];
       return "<tr>"+cols.join("")+"</tr>";
     }).join("")||'<tr><td colspan="'+headers[type].length+'"><div class="empty">Brak pasujących wpisów.</div></td></tr>';
@@ -134,12 +135,16 @@
   }
   function renderCalendar(){
     const jobs=upcomingJobs(),groups={};for(const j of jobs)(groups[j.scheduled_date]??=[]).push(j);
-    el.view.innerHTML='<section class="panel"><div class="panel-heading"><h2>Zaplanowane zlecenia</h2><button class="primary" data-action="create" data-type="jobs">+ Dodaj termin</button></div>'+Object.entries(groups).map(([d,items])=>'<div class="schedule-group"><h3>'+escape(date(d))+(d<dateToday()?" · termin minął":"")+'</h3>'+items.map(x=>'<div class="schedule-row"><div class="time">'+escape(time(x.scheduled_time))+'</div><div><strong>'+escape(x.title)+'</strong><small>'+escape(clientName(x.client_id)+" · "+(x.city||"—")+" · "+(x.assigned_to||"Nieprzypisane"))+'</small></div>'+actionButton("edit","jobs",x.id,"Zmień")+'</div>').join("")+'</div>').join("")+(!jobs.length?empty("Brak zaplanowanych zleceń."):"")+'</section>';
+    el.view.innerHTML='<section class="panel"><div class="panel-heading"><h2>Zaplanowane zlecenia</h2><button class="primary" data-action="create" data-type="jobs">+ Dodaj termin</button></div>'+Object.entries(groups).map(([d,items])=>'<div class="schedule-group"><h3>'+escape(date(d))+(d<dateToday()?" · termin minął":"")+'</h3>'+items.map(x=>'<div class="schedule-row"><div class="time">'+escape(time(x.scheduled_time))+'</div><div><strong>'+escape(x.title)+'</strong><small>'+escape(clientName(x.client_id)+" · "+(x.city||"—")+" · "+(x.assigned_to||"Nieprzypisane"))+'</small></div><div>'+actionButton("edit","jobs",x.id,"Zmień")+actionButton("delete","jobs",x.id,"Usuń")+'</div></div>').join("")+'</div>').join("")+(!jobs.length?empty("Brak zaplanowanych zleceń."):"")+'</section>';
   }
-  el.view.addEventListener("click",e=>{
+  el.view.addEventListener("click",async e=>{
     const go=e.target.closest("[data-go]");if(go){navigate(go.dataset.go);return;}
     const b=e.target.closest("[data-action]");if(!b)return;
     const {action,type,id:recordId}=b.dataset;
+    if(action==="delete"){
+      const rec=find(type,recordId);if(!rec||state.busy||!confirm('Usunąć zlecenie „'+rec.title+'” i wszystkie jego przydziały? Nie można cofnąć tej operacji.'))return;
+      state.busy=true;b.disabled=true;try{await request("delete",{type,id:recordId});await loadData();feedback(el.status,"Usunięto zlecenie.","success");}catch(err){feedback(el.status,err.message,"error");}finally{state.busy=false;b.disabled=false;}return;
+    }
     if(action==="create")openEditor(type);
     if(action==="edit")openEditor(type,find(type,recordId));
     if(action==="add-payment")openEditor("payments",null,{job_id:recordId});
