@@ -35,7 +35,7 @@
     ],jobs:[
       {id:j,client_id:a,title:"Modernizacja rozdzielnicy",city:"Konin",status:"in_progress",assigned_to:"Ekipa 1",scheduled_date:dateOffset(2),scheduled_time:"09:00",price_cents:850000,notes:"Przykładowe zlecenie",created_at:now()},
       {id:k,client_id:b,title:"Pomiary instalacji",city:"Zagórów",status:"planned",assigned_to:"Adrian",scheduled_date:dateOffset(4),scheduled_time:"11:00",price_cents:80000,notes:"Przykładowe zlecenie",created_at:now()}
-    ],payments:[{id:id(),job_id:j,amount_cents:300000,paid_on:dateToday(),method:"Przelew",status:"received",notes:"Przykładowa zaliczka",created_at:now()}]};
+    ],payments:[{id:id(),job_id:j,amount_cents:300000,materials_cents:120000,paid_on:dateToday(),method:"Przelew",status:"received",notes:"Przykładowa zaliczka",created_at:now()}]};
   }
   async function demoApi(a,payload){
     if(a==="data")return {data:state.data};
@@ -83,7 +83,7 @@
   el.form.addEventListener("submit",async e=>{
     e.preventDefault();const button=el.form.querySelector("button[type=submit]");button.disabled=true;feedback(el.loginError,"Logowanie…");
     const email=$("#email").value.trim(),password=$("#password").value;
-    try{await request("login",{email,password});el.form.reset();showApp(false);await loadData();}
+    try{const result=await request("login",{email,password});el.form.reset();if(result.role==="worker"){location.replace("/admin/team.html");return;}showApp(false);await loadData();}
     catch(error){feedback(el.loginError,error.message,"error");}
     finally{button.disabled=false;$("#password").value="";}
   });
@@ -110,7 +110,7 @@
     const upcoming=upcomingJobs().filter(x=>x.scheduled_date>=dateToday()).slice(0,5);
     el.view.innerHTML='<div class="metrics">'+metric("Nowe zapytania",count,"Do obsługi",true)+metric("Aktywne zlecenia",active.length,"Planowane i w realizacji")+metric("Wpłaty",money(sum),"Zarejestrowane wpłaty")+metric("Pozostało do rozliczenia",money(remaining),"Zlecenia nieanulowane")+'</div><div class="dashboard-grid"><section class="panel"><div class="panel-heading"><h2>Ostatnie zapytania</h2><button class="text-button" data-go="leads">Wszystkie →</button></div>'+(d.leads.slice(0,5).map(x=>listLine(x.name,(x.service||"Zapytanie")+" · "+(x.city||"Bez miejscowości"),actionButton("edit","leads",x.id,labels[x.status]||"Otwórz"))).join("")||empty("Brak zapytań."))+'</section><section class="panel"><div class="panel-heading"><h2>Nadchodzące terminy</h2><button class="text-button" data-go="calendar">Kalendarz →</button></div>'+(upcoming.map(x=>listLine(x.title,date(x.scheduled_date)+" · "+time(x.scheduled_time)+" · "+clientName(x.client_id),actionButton("edit","jobs",x.id,"Otwórz"))).join("")||empty("Nie ma zaplanowanych terminów."))+'</section></div><p class="note">Podsumowanie dotyczy widocznych rekordów — maksymalnie 500 w każdej kategorii.</p>';
   }
-  const headers={leads:["Klient / kontakt","Usługa / źródło","Miejscowość","Status","Data","Akcje"],clients:["Klient","Kontakt","Miejscowość","Zlecenia","Akcje"],jobs:["Zlecenie / klient","Termin","Odpowiedzialny","Wartość / pozostało","Status","Akcje"],payments:["Zlecenie","Kwota","Data","Metoda","Status","Akcje"]};
+  const headers={leads:["Klient / kontakt","Usługa / źródło","Miejscowość","Status","Data","Akcje"],clients:["Klient","Kontakt","Miejscowość","Zlecenia","Akcje"],jobs:["Zlecenie / klient","Termin","Odpowiedzialny","Wartość / pozostało","Status","Akcje"],payments:["Zlecenie","Wpłata / podział","Data","Metoda","Status","Akcje"]};
   function renderList(type){
     const statusOptions=type==="leads"?leadStatuses:type==="jobs"?jobStatuses:type==="payments"?payStatuses:[];
     el.view.innerHTML='<section class="panel"><div class="list-toolbar"><h2>'+titles[type]+'</h2><div class="list-actions"><input type="search" id="search" placeholder="Szukaj…" aria-label="Szukaj" value="'+escape(state.search)+'">'+(statusOptions.length?'<select id="filter" aria-label="Filtr statusu"><option value="">Wszystkie statusy</option>'+statusOptions.map(x=>'<option value="'+x+'"'+(state.filter===x?' selected':'')+'>'+labels[x]+'</option>').join("")+'</select>':'')+'<button class="primary" data-action="create" data-type="'+type+'">+ Dodaj '+names[type]+'</button></div></div><div class="table-wrap"><table class="table"><thead><tr>'+headers[type].map(x=>'<th scope="col">'+x+'</th>').join("")+'</tr></thead><tbody id="rows"></tbody></table></div><p class="note" id="results"></p></section>';
@@ -127,7 +127,7 @@
       if(type==="leads")cols=[td(strong(x.name,[x.email,x.phone].filter(Boolean).join(" · "))),td(strong(x.service,source(x))),cell(x.city),td(badge(x.status)),cell(date(x.created_at)),td(actionButton("edit",type,x.id,"Otwórz")+(["new","contacted"].includes(x.status)?actionButton("convert",type,x.id,"Utwórz zlecenie",true):""))];
       if(type==="clients")cols=[td(strong(x.name,x.notes)),td(strong(x.email,x.phone)),cell(x.city),cell(String(state.data.jobs.filter(j=>j.client_id===x.id).length)),td(actionButton("edit",type,x.id,"Edytuj"))];
       if(type==="jobs")cols=[td(strong(x.title,clientName(x.client_id))),td(strong(date(x.scheduled_date),time(x.scheduled_time))),cell(x.assigned_to),td(strong(money(x.price_cents),"Do zapłaty: "+money(Math.max(0,Number(x.price_cents)-paid(x.id))))),td(badge(x.status)),td(actionButton("edit",type,x.id,"Edytuj")+actionButton("add-payment",type,x.id,"Wpłata",true))];
-      if(type==="payments")cols=[cell(jobName(x.job_id)),cell(money(x.amount_cents)),cell(date(x.paid_on)),cell(x.method),td(badge(x.status)),td(actionButton("edit",type,x.id,"Edytuj"))];
+      if(type==="payments")cols=[cell(jobName(x.job_id)),td(strong(money(x.amount_cents),"Towar: "+money(x.materials_cents||0))+"<small>Firma: "+escape(money(Number(x.amount_cents)-Number(x.materials_cents||0)))+"</small>"),cell(date(x.paid_on)),cell(x.method),td(badge(x.status)),td(actionButton("edit",type,x.id,"Edytuj"))];
       return "<tr>"+cols.join("")+"</tr>";
     }).join("")||'<tr><td colspan="'+headers[type].length+'"><div class="empty">Brak pasujących wpisów.</div></td></tr>';
     $("#results").textContent=rows.length+" / "+state.data[type].length+" wpisów";
@@ -151,7 +151,7 @@
     if(type==="leads")return leadFields;
     if(type==="clients")return [input("name","Imię lub firma","text",{required:true,max:180}),input("email","E-mail","email",{max:254}),input("phone","Telefon","tel",{max:60}),input("city","Miejscowość","text",{max:160}),input("notes","Notatki","textarea",{max:3000,wide:true})];
     if(type==="jobs")return [input("client_id","Klient","select",{options:state.data.clients.map(x=>[x.id,x.name]),required:true,wide:true}),input("title","Nazwa zlecenia","text",{required:true,max:180,wide:true}),input("city","Miejscowość","text",{max:160}),input("status","Status","select",{options:jobStatuses.map(v=>[v,labels[v]]),required:true}),input("assigned_to","Przypisana osoba / ekipa","text",{max:160}),input("price_cents","Wartość zlecenia (zł)","money",{required:true}),input("scheduled_date","Data terminu","date"),input("scheduled_time","Godzina","time"),input("notes","Zakres i notatki","textarea",{max:3000,wide:true})];
-    return [input("job_id","Zlecenie","select",{options:state.data.jobs.map(x=>[x.id,x.title+" · "+clientName(x.client_id)]),required:true,wide:true}),input("amount_cents","Kwota (zł)","money",{required:true,positive:true}),input("paid_on","Data wpłaty","date",{required:true}),input("method","Metoda","select",{options:[["Przelew","Przelew"],["Gotówka","Gotówka"],["Inna","Inna"]],required:true}),input("status","Status","select",{options:payStatuses.map(v=>[v,labels[v]]),required:true}),input("notes","Opis wpłaty","textarea",{max:3000,wide:true})];
+    return [input("job_id","Zlecenie","select",{options:state.data.jobs.map(x=>[x.id,x.title+" · "+clientName(x.client_id)]),required:true,wide:true}),input("amount_cents","Kwota (zł)","money",{required:true,positive:true}),input("materials_cents","Z wpłaty na towar w hurtowni (zł)","money"),input("paid_on","Data wpłaty","date",{required:true}),input("method","Metoda","select",{options:[["Przelew","Przelew"],["Gotówka","Gotówka"],["Inna","Inna"]],required:true}),input("status","Status","select",{options:payStatuses.map(v=>[v,labels[v]]),required:true}),input("notes","Opis wpłaty","textarea",{max:3000,wide:true})];
   }
   function formField(f,value){
     const v=f.type==="money"?(Number(value||0)/100).toFixed(2):f.type==="time"?String(value??"").slice(0,5):String(value??"");
@@ -172,6 +172,13 @@
     state.editor={type,record,fs,action:record?"update":"create"};
     $("#editor-title").textContent=(record?"Edytuj ":"Dodaj ")+names[type];
     el.fields.innerHTML=fs.map(f=>formField(f,values[f.key])).join("");
+    if(type==="payments"){
+      const preview=document.createElement("div");preview.className="field wide";
+      preview.innerHTML='<label>Część dla firmy (przed innymi kosztami)</label><strong id="allocation-preview"></strong>';
+      el.fields.append(preview);
+      const refresh=()=>{const amount=Math.round(Number($("#field-amount_cents").value||0)*100),materials=Math.round(Number($("#field-materials_cents").value||0)*100);$("#allocation-preview").textContent=materials>amount?"Towar przekracza wpłatę":money(amount-materials);};
+      $("#field-amount_cents").addEventListener("input",refresh);$("#field-materials_cents").addEventListener("input",refresh);refresh();
+    }
     if(type==="leads"&&record?.source==="website"){
       const raw=Array.isArray(record.fields)?record.fields.map(x=>Array.isArray(x)?x.join(": "):"").filter(Boolean).join("\n"):"";
       const location=record.page?"Źródło: "+record.page+"\n":"";
@@ -189,11 +196,12 @@
       else {
         const fd=new FormData(el.editForm),values={};
         for(const f of editor.fs){const raw=String(fd.get(f.key)||"").trim();values[f.key]=f.type==="money"?Math.round(Number(raw)*100):(["date","time"].includes(f.type)&&!raw?null:raw);}
-        await request(editor.action,{type:editor.type,id:editor.record?.id,values});
+        if(editor.type==="payments"&&values.materials_cents>values.amount_cents)throw Error("Kwota na towar nie może przekraczać wpłaty.");await request(editor.action,{type:editor.type,id:editor.record?.id,values});
       }
       el.dialog.close();if(state.demo){render();feedback(el.status,"Zapisano w trybie demo.","success");}else await loadData();
     }catch(error){if(error.status===401||error.status===403){showLogin("Sesja wygasła. Zaloguj się ponownie.");}else feedback(el.editorError,error.message,"error");}
     finally{state.busy=false;el.save.disabled=false;}
   });
-  request("session").then(r=>{if(r.authenticated){showApp(false);loadData();}else if(!r.configured){$("#login-description").textContent="Panel nie jest jeszcze połączony z bazą danych. Dostępny jest podgląd demonstracyjny.";} }).catch(()=>{ $("#login-description").textContent="Panel wymaga połączenia z bazą. Możesz zobaczyć wersję demonstracyjną."; });
+  if("serviceWorker" in navigator)navigator.serviceWorker.register("/admin/sw.js",{scope:"/admin/"}).catch(()=>{});
+  request("session").then(r=>{if(r.authenticated){if(r.role==="worker"){location.replace("/admin/team.html");return;}showApp(false);loadData();}else if(!r.configured){$("#login-description").textContent="Panel nie jest jeszcze połączony z bazą danych. Dostępny jest podgląd demonstracyjny.";} }).catch(()=>{ $("#login-description").textContent="Panel wymaga połączenia z bazą. Możesz zobaczyć wersję demonstracyjną."; });
 })();

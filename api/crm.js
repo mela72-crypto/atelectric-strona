@@ -38,13 +38,16 @@ async function call(cfg,path,{method="GET",token="",body,prefer}={}){
   let data=null;try{if(response.status!==204)data=await response.json();}catch{}
   return {ok:response.ok,status:response.status,data};
 }
-async function adminSession(cfg,token){
+async function identity(cfg,token){
   if(!token)throw new HttpError(401,"Zaloguj się.");
   const user=await call(cfg,"/auth/v1/user",{token});
   if(!user.ok||!user.data?.id)throw new HttpError(401,"Sesja wygasła. Zaloguj się ponownie.");
   const member=await call(cfg,"/rest/v1/crm_admins?select=user_id&limit=1",{token});
-  if(!member.ok||!Array.isArray(member.data)||!member.data.some(x=>x.user_id===user.data.id))throw new HttpError(403,"Konto nie ma uprawnień do panelu.");
-  return user.data;
+  if(member.ok&&Array.isArray(member.data)&&member.data.some(x=>x.user_id===user.data.id))return {role:"admin",id:user.data.id};
+  const staff=await call(cfg,"/rest/v1/crm_staff?select=id,user_id,name,active&user_id=eq."+encodeURIComponent(user.data.id)+"&active=eq.true&limit=1",{token});
+  const own=staff.ok&&Array.isArray(staff.data)&&staff.data.find(x=>x.user_id===user.data.id&&x.active===true);
+  if(own)return {role:"worker",id:user.data.id,staff_id:own.id,name:own.name};
+  throw new HttpError(403,"Konto nie ma uprawnień do panelu.");
 }
 function bodyOf(req){
   if(!String(req.headers["content-type"]||"").startsWith("application/json")||Number(req.headers["content-length"]||0)>20000)throw new HttpError(400,"Nieprawidłowe żądanie.");
@@ -77,7 +80,7 @@ function validate(type,v,creating){
     if(time&&!date)throw new HttpError(400,"Podaj datę terminu, jeśli wybierasz godzinę.");
     return {client_id:uuid(v.client_id),title:string(v.title,180,true),city:string(v.city,160),status:enumValue(v.status,STATUS.jobs),assigned_to:string(v.assigned_to,160),scheduled_date:date,scheduled_time:time,price_cents:cents(v.price_cents),notes:string(v.notes,3000)};
   }
-  if(type==="payments")return {job_id:uuid(v.job_id),amount_cents:cents(v.amount_cents,true),paid_on:validDate(v.paid_on,true),method:enumValue(v.method,["Przelew","Gotówka","Inna"]),status:enumValue(v.status,STATUS.payments),notes:string(v.notes,3000)};
+  if(type==="payments"){const amount_cents=cents(v.amount_cents,true),materials_cents=cents(v.materials_cents??0);if(materials_cents>amount_cents)throw new HttpError(400,"Część na towar nie może przekraczać wpłaty.");return {job_id:uuid(v.job_id),amount_cents,materials_cents,paid_on:validDate(v.paid_on,true),method:enumValue(v.method,["Przelew","Gotówka","Inna"]),status:enumValue(v.status,STATUS.payments),notes:string(v.notes,3000)};}
   throw new HttpError(400,"Nieznany typ danych.");
 }
 function checkDb(response,message="Nie udało się zapisać danych. Sprawdź pola i spróbuj ponownie."){
@@ -99,7 +102,7 @@ module.exports=async function(req,res){
     if(req.method==="POST"&&!validOrigin(req))throw new HttpError(403,"Niedozwolone źródło żądania.");
     if(action==="session"&&req.method==="GET"){
       if(!cfg)return res.status(200).json({configured:false,authenticated:false});
-      try{await adminSession(cfg,tokenFrom(req));return res.status(200).json({configured:true,authenticated:true});}
+      try{const who=await identity(cfg,tokenFrom(req));return res.status(200).json({configured:true,authenticated:true,role:who.role});}
       catch(e){if(e.status===401||e.status===403){res.setHeader("Set-Cookie",cookie("",0));return res.status(200).json({configured:true,authenticated:false});}throw e;}
     }
     if(!cfg)throw new HttpError(503,"Panel nie jest jeszcze połączony z bazą. Możesz użyć wersji demonstracyjnej.");
@@ -111,10 +114,10 @@ module.exports=async function(req,res){
       if(!result.ok)throw new HttpError(result.status===429?429:401,result.status===429?"Zbyt wiele prób. Spróbuj później.":"Nieprawidłowe dane logowania lub brak dostępu.");
       const token=result.data?.access_token;
       if(typeof token!=="string"||!/^[A-Za-z0-9_.-]{20,3400}$/.test(token))throw new HttpError(502,"Nie udało się rozpocząć sesji.");
-      await adminSession(cfg,token);
+      const who=await identity(cfg,token);
       const ttl=Math.min(3600,Number(result.data.expires_in)||3600);
       res.setHeader("Set-Cookie",cookie(token,ttl));
-      return res.status(200).json({ok:true});
+      return res.status(200).json({ok:true,role:who.role});
     }
     if(action==="logout"&&req.method==="POST"){
       // Clear the browser session even if upstream logout is unavailable. Access tokens expire within one hour.
@@ -122,7 +125,46 @@ module.exports=async function(req,res){
       if(token)try{await call(cfg,"/auth/v1/logout?scope=local",{method:"POST",token});}catch{}
       res.setHeader("Set-Cookie",cookie("",0));return res.status(200).json({ok:true});
     }
-    const token=tokenFrom(req);await adminSession(cfg,token);
+    const token=tokenFrom(req);const who=await identity(cfg,token);
+    if(action==="team-data"&&req.method==="GET"){
+      const tables={staff:"crm_staff",assignments:"crm_assignments",entries:"crm_time_entries"};
+      if(who.role==="admin")Object.assign(tables,{rates:"crm_staff_rates",costs:"crm_time_costs",jobs:"crm_jobs",clients:"crm_clients"});
+      const pairs=await Promise.all(Object.entries(tables).map(async([key,table])=>{
+        const order=key==="entries"?"&order=started_at.desc":key==="assignments"?"&order=work_date.desc,start_time.desc":key==="jobs"?"&order=created_at.desc":"";
+        return [key,checkDb(await call(cfg,"/rest/v1/"+table+"?select="+(key==="clients"?"id,name,phone,city":"*")+order+"&limit=500",{token}),"Nie udało się pobrać danych zespołu.")];
+      }));
+      // Always fetch open shifts independently of history limit.
+      const open=checkDb(await call(cfg,"/rest/v1/crm_time_entries?select=*&ended_at=is.null&limit=500",{token}));
+      const data=Object.fromEntries(pairs);data.entries=[...open,...data.entries.filter(e=>!open.some(o=>o.id===e.id))];
+      return res.status(200).json({role:who.role,staff_id:who.staff_id||null,name:who.name||"Administrator",data,server_time:new Date().toISOString()});
+    }
+    if(action==="team-clock"&&req.method==="POST"){
+      if(who.role!=="worker")throw new HttpError(403,"Zaloguj się na konto pracownika.");
+      const p_action=enumValue(body.clock,["start","pause","resume","stop"]),p_assignment=uuid(body.assignment_id);
+      checkDb(await call(cfg,"/rest/v1/rpc/crm_clock",{method:"POST",token,body:{p_action,p_assignment}}),"Nie można wykonać tej czynności. Sprawdź bieżący status i odśwież panel.");return res.status(200).json({ok:true});
+    }
+    if(who.role!=="admin")throw new HttpError(403,"Tylko administrator ma dostęp do tej funkcji.");
+    if(action==="team-staff"&&req.method==="POST"){
+      const v=body.values||{};if(typeof v.active!=="boolean")throw new HttpError(400,"Nieprawidłowy status.");
+      const rate=cents(v.rate_cents);if(rate>100000)throw new HttpError(400,"Nieprawidłowa stawka.");
+      checkDb(await call(cfg,"/rest/v1/rpc/crm_save_staff",{method:"POST",token,body:{p_id:body.id?uuid(body.id):null,p_name:string(v.name,120,true),p_user:v.user_id?uuid(v.user_id):null,p_active:v.active,p_rate:rate}}),"Nie udało się zapisać pracownika. Sprawdź UUID konta.");return res.status(200).json({ok:true});
+    }
+    if(action==="team-assign"&&req.method==="POST"){
+      const v=body.values||{},job_id=uuid(v.job_id),staff_id=uuid(v.staff_id);
+      const job=checkDb(await call(cfg,"/rest/v1/crm_jobs?select=id,title,city,status&id=eq."+job_id,{token}));
+      if(!job.length||job[0].status==="cancelled")throw new HttpError(400,"Wybierz aktywne zlecenie.");
+      const people=checkDb(await call(cfg,"/rest/v1/crm_staff?select=id,active&id=eq."+staff_id,{token}));
+      if(!people.length||!people[0].active)throw new HttpError(400,"Wybierz aktywnego pracownika.");
+      const start_time=validTime(v.start_time);if(!start_time)throw new HttpError(400,"Podaj godzinę rozpoczęcia.");
+      const values={job_id,staff_id,title:job[0].title,location:string(v.location,300,true),contact_phone:string(v.contact_phone||"",60),work_details:string(v.work_details,3000),work_date:validDate(v.work_date,true),start_time,status:enumValue(v.status,["planned","cancelled"])};
+      if(body.id){const existing=checkDb(await call(cfg,"/rest/v1/crm_time_entries?select=id&assignment_id=eq."+uuid(body.id)+"&limit=1",{token}));if(existing.length)throw new HttpError(400,"Nie można zmienić terminu z zarejestrowanym czasem pracy.");}
+      const result=checkDb(await call(cfg,"/rest/v1/crm_assignments"+(body.id?"?id=eq."+uuid(body.id):""),{method:body.id?"PATCH":"POST",token,body:values,prefer:"return=representation"}));if(!Array.isArray(result)||result.length!==1)throw new HttpError(404,"Nie znaleziono terminu.");return res.status(200).json({ok:true});
+    }
+    if(action==="team-review"&&req.method==="POST"){
+      const id=uuid(body.id),review_status=enumValue(body.status,["approved","rejected","pending"]);const review_note=string(body.note||"",1000);
+      if(review_status==="rejected"&&!review_note)throw new HttpError(400,"Podaj przyczynę odrzucenia.");
+      const result=checkDb(await call(cfg,"/rest/v1/crm_time_entries?id=eq."+id+"&ended_at=not.is.null",{method:"PATCH",token,body:{review_status,review_note,reviewed_at:review_status==="pending"?null:new Date().toISOString()},prefer:"return=representation"}));if(!Array.isArray(result)||result.length!==1)throw new HttpError(404,"Nie znaleziono zakończonego wpisu.");return res.status(200).json({ok:true});
+    }
     if(action==="data"&&req.method==="GET"){
       const pairs=await Promise.all(Object.entries(TABLES).map(async([key,table])=>{
         const r=await call(cfg,"/rest/v1/"+table+"?select=*&order=created_at.desc&limit="+LIMIT,{token});return [key,checkDb(r,"Nie udało się pobrać danych.")];}));

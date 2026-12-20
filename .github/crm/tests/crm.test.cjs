@@ -36,3 +36,27 @@ test("CRM API: inactive, authorization, valid login and mutations",async()=>{
  r=await send(opts("GET","data",{},{cookie}));assert.equal(r.code,403);
  r=await send(opts("POST","login",{email:"test@example.com",password:"secret"}));assert.equal(r.code,403);assert.equal(r.headers["Set-Cookie"],undefined);
 });
+test("Worker cannot read admin data, other costs or manage staff, but can clock",async()=>{
+ enabled();const calls=[];global.fetch=async(url,o)=>{
+ calls.push(url);
+ if(url.includes("/auth/v1/token"))return response({access_token:TOKEN,expires_in:3600});
+ if(url.includes("/auth/v1/user"))return response({id:ID});
+ if(url.includes("crm_admins"))return response([]);
+ if(url.includes("crm_staff?select=id,user_id"))return response([{id:ID,user_id:ID,name:"Test worker",active:true}]);
+ if(url.includes("/rpc/crm_clock"))return response(ID);
+ return response([]);
+ };
+ let r=await send(opts("POST","login",{email:"worker@example.com",password:"secret"}));assert.equal(r.body.role,"worker");
+ r=await send(opts("GET","team-data",{},{cookie}));assert.equal(r.code,200);assert.deepEqual(Object.keys(r.body.data),["staff","assignments","entries"]);assert(!calls.some(x=>/crm_staff_rates|crm_time_costs|crm_jobs|crm_clients|crm_payments/.test(x)));
+ r=await send(opts("GET","data",{},{cookie}));assert.equal(r.code,403);
+ r=await send(opts("POST","team-review",{id:ID,status:"approved"},{cookie}));assert.equal(r.code,403);
+ r=await send(opts("POST","team-staff",{values:{}},{cookie}));assert.equal(r.code,403);
+ r=await send(opts("POST","team-clock",{clock:"start",assignment_id:ID},{cookie}));assert.equal(r.code,200);
+ assert(calls.at(-1).includes("/rpc/crm_clock"));
+});
+test("Payment allocation cannot exceed the received amount",async()=>{
+ enabled();mockFetch();
+ const values={job_id:ID,amount_cents:10000,materials_cents:12000,paid_on:"2026-12-20",method:"Gotówka",status:"received",notes:""};
+ let r=await send(opts("POST","create",{type:"payments",values},{cookie}));assert.equal(r.code,400);
+ values.materials_cents=7000;r=await send(opts("POST","create",{type:"payments",values},{cookie}));assert.equal(r.code,200);
+});

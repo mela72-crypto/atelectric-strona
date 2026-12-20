@@ -45,3 +45,9 @@ Przed włączeniem produkcyjnym ustal uprawnienia zespołu, procedurę usuwania 
 ## Adres
 
 Wersja v1 działa pod `/admin/index.html`. Subdomena `admin.atelectric.pl` wymaga osobnego ustawienia domeny i routingu; nie jest konieczna do testowania.
+
+## Zespół i godziny — V2
+
+Po pierwszej migracji uruchom `team.sql` (tylko raz). W panelu administratora wybierz „Ekipa i godziny”. Najpierw dodaj klienta i zlecenie w CRM, następnie pracownika i przydział w kalendarzu. Dla każdej osoby utwórz indywidualne konto Authentication w Supabase (bez publicznej rejestracji), potwierdź zgodny adres e-mail, połącz UUID konta z pracownikiem. Nie przypisuj roli administratora pracownikom. Stawka jest w groszach i zapamiętywana przy rozpoczęciu zmiany. Pracownik widzi tylko swoje przydziały i czas pracy; ceny klientów i stawki zespołu są wyłącznie dla administratora. Dane adresowe, telefon i zakres wpisuj w dedykowanych polach przydziału, nie wklejaj prywatnych notatek rozliczeniowych. Czasy zapisuje serwer; zmiany są przypisane do dnia Europe/Warsaw. Zatwierdzaj zakończone wpisy przed rozliczeniem. Nie jest to system płac ani automatyczny import rozmów.
+
+Panel może być dodany do ekranu głównego jako aplikacja webowa. Service worker nie przechowuje treści prywatnych ani odpowiedzi API; brak trybu offline i powiadomień push. Wpłata rozdzielana na odłożone na materiały i część dla firmy (nie zysk netto). Nie wykonuje przelewów. Zestawienia obejmują maksymalnie 500 ostatnich rekordów i aktywne sesje; pełne archiwum i eksport to odrębne zadania.
