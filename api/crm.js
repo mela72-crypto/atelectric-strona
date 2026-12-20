@@ -1,6 +1,7 @@
 "use strict";
 const { createHash } = require("node:crypto");
 const COOKIE = "__Host-at-crm";
+const REFRESH_COOKIE = "__Host-at-crm-refresh";
 const TABLES = { leads:"crm_leads", clients:"crm_clients", jobs:"crm_jobs", payments:"crm_payments" };
 const LIMIT=500; const loginAttempts=new Map();
 const STATUS={leads:["new","contacted","lost","converted"],jobs:["planned","in_progress","done","cancelled"],payments:["received","void"]};
@@ -12,6 +13,11 @@ function config(){
   return {url:url.replace(/\/$/,""),key};
 }
 function cookie(token,seconds){return COOKIE+"="+encodeURIComponent(token)+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+Math.max(0,Math.floor(seconds));}
+function refreshCookie(token,seconds){return REFRESH_COOKIE+"="+encodeURIComponent(token)+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age="+Math.max(0,Math.floor(seconds));}
+function refreshFrom(req){const prefix=REFRESH_COOKIE+"=";const raw=String(req.headers.cookie||"").split(";").map(x=>x.trim()).find(x=>x.startsWith(prefix));try{const v=decodeURIComponent(raw?.slice(prefix.length)||"");return /^[A-Za-z0-9_.-]{10,1500}$/.test(v)?v:"";}catch{return "";}}
+function validSession(data){return typeof data?.access_token==="string"&&/^[A-Za-z0-9_.-]{20,3400}$/.test(data.access_token)&&typeof data?.refresh_token==="string"&&/^[A-Za-z0-9_.-]{10,1500}$/.test(data.refresh_token);}
+function setMobileSession(res,data){res.setHeader("Set-Cookie",[cookie(data.access_token,Math.min(3600,Number(data.expires_in)||3600)),refreshCookie(data.refresh_token,30*86400)]);}
+function clearMobileSession(res){res.setHeader("Set-Cookie",[cookie("",0),refreshCookie("",0)]);}
 function tokenFrom(req){const prefix=COOKIE+"=";let raw=String(req.headers.cookie||"").split(";").map(s=>s.trim()).find(s=>s.startsWith(prefix));if(!raw)return "";try{const t=decodeURIComponent(raw.slice(prefix.length));return /^[A-Za-z0-9_.-]{20,3400}$/.test(t)?t:"";}catch{return "";}}
 function validOrigin(req){
   const origin=String(req.headers.origin||"");
@@ -114,7 +120,14 @@ module.exports=async function(req,res){
       if(!result.ok)throw new HttpError(result.status>=500?503:400,result.status>=500?"Aktywacja chwilowo niedostępna.":"Nie udało się aktywować konta. Link może być nieważny lub hasło nie spełnia wymagań. Skontaktuj się z administratorem.");
       return res.status(200).json({ok:true,email:result.data.email});
     }
-    if(action==="login"&&req.method==="POST"){
+    if(action==="mobile-refresh"&&req.method==="POST"){
+      const refresh=refreshFrom(req);if(!refresh)throw new HttpError(401,"Zaloguj się ponownie.");
+      const result=await call(cfg,"/auth/v1/token?grant_type=refresh_token",{method:"POST",body:{refresh_token:refresh}});
+      if(!result.ok){if(result.status>=500||result.status===429)throw new HttpError(503,"Nie można odnowić sesji. Spróbuj ponownie.");clearMobileSession(res);throw new HttpError(401,"Sesja wygasła. Zaloguj się ponownie.");}
+      if(!validSession(result.data))throw new HttpError(503,"Nie można odnowić sesji.");
+      let who;try{who=await identity(cfg,result.data.access_token);}catch(e){if(e.status===401||e.status===403)clearMobileSession(res);throw e;}setMobileSession(res,result.data);return res.status(200).json({ok:true,role:who.role});
+    }
+    if(["login","mobile-login"].includes(action)&&req.method==="POST"){
       if(!rateCheck(req)){res.setHeader("Retry-After","600");throw new HttpError(429,"Zbyt wiele prób logowania. Spróbuj później.");}
       const mail=email(body.email),pass=body.password;
       if(!mail||typeof pass!=="string"||pass.length<1||pass.length>256)throw new HttpError(400,"Podaj e-mail i hasło.");
@@ -124,19 +137,39 @@ module.exports=async function(req,res){
       if(typeof token!=="string"||!/^[A-Za-z0-9_.-]{20,3400}$/.test(token))throw new HttpError(502,"Nie udało się rozpocząć sesji.");
       const who=await identity(cfg,token);
       const ttl=Math.min(3600,Number(result.data.expires_in)||3600);
-      res.setHeader("Set-Cookie",cookie(token,ttl));
+      if(action==="mobile-login"){
+        if(who.role!==body.expected_role)throw new HttpError(403,"To konto należy do innej aplikacji.");
+        if(!validSession(result.data))throw new HttpError(502,"Nie udało się rozpocząć sesji.");
+        setMobileSession(res,result.data);
+      }else res.setHeader("Set-Cookie",cookie(token,ttl));
       return res.status(200).json({ok:true,role:who.role});
     }
-    if(action==="logout"&&req.method==="POST"){
+    if(["logout","mobile-logout"].includes(action)&&req.method==="POST"){
       // Clear the browser session even if upstream logout is unavailable. Access tokens expire within one hour.
       const token=tokenFrom(req);
       if(token)try{await call(cfg,"/auth/v1/logout?scope=local",{method:"POST",token});}catch{}
-      res.setHeader("Set-Cookie",cookie("",0));return res.status(200).json({ok:true});
+      if(action==="mobile-logout"||refreshFrom(req))clearMobileSession(res);else res.setHeader("Set-Cookie",cookie("",0));return res.status(200).json({ok:true});
     }
     const token=tokenFrom(req);const who=await identity(cfg,token);
-    if(action==="team-data"&&req.method==="GET"){
+    if(action==="mobile-push-key"&&req.method==="GET"){
+      const key=checkDb(await call(cfg,"/rest/v1/rpc/crm_mobile_push_key",{method:"POST",token,body:{p_role:who.role}}));
+      return res.status(200).json({key:typeof key==="string"?key:null});
+    }
+    if(["mobile-push-register","mobile-push-unregister"].includes(action)&&req.method==="POST"){
+      const endpoint=string(body.endpoint,1600,true);
+      if(action==="mobile-push-unregister"){checkDb(await call(cfg,"/rest/v1/rpc/crm_mobile_push_unregister",{method:"POST",token,body:{p_endpoint:endpoint}}));return res.status(200).json({ok:true});}
+      const key=string(body.keys?.p256dh,100,true),auth=string(body.keys?.auth,30,true);
+      if(!/^https:\/\/(?:fcm\.googleapis\.com|updates\.push\.services\.mozilla\.com|(?:[a-z0-9-]+\.)*push\.apple\.com)\/[^\s#]+$/.test(endpoint)||!(/^[A-Za-z0-9_-]{80,100}$/).test(key)||!(/^[A-Za-z0-9_-]{20,30}$/).test(auth))throw new HttpError(400,"Nieobsługiwana subskrypcja powiadomień.");
+      const result=checkDb(await call(cfg,"/rest/v1/rpc/crm_mobile_push_register",{method:"POST",token,body:{p_role:who.role,p_endpoint:endpoint,p_key:key,p_auth:auth}}));
+      if(result!==true)throw new HttpError(409,"Nie udało się zapisać powiadomień. Wyłącz je i włącz ponownie.");return res.status(200).json({ok:true});
+    }
+    if(["team-data","mobile-data"].includes(action)&&req.method==="GET"){
       const tables={staff:"crm_staff",assignments:"crm_assignments",entries:"crm_time_entries"};
       if(who.role==="admin")Object.assign(tables,{rates:"crm_staff_rates",costs:"crm_time_costs",jobs:"crm_jobs",clients:"crm_clients"});
+      if(action==="mobile-data"){
+        if(who.role==="worker")Object.assign(tables,{rates:"crm_staff_rates",costs:"crm_time_costs"});
+        else Object.assign(tables,{payments:"crm_payments",leads:"crm_leads"});
+      }
       const pairs=await Promise.all(Object.entries(tables).map(async([key,table])=>{
         const order=key==="entries"?"&order=started_at.desc":key==="assignments"?"&order=work_date.desc,start_time.desc":key==="jobs"?"&order=created_at.desc":"";
         return [key,checkDb(await call(cfg,"/rest/v1/"+table+"?select="+(key==="clients"?"id,name,phone,city":"*")+order+"&limit=500",{token}),"Nie udało się pobrać danych zespołu.")];
