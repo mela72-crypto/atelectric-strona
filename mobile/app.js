@@ -1,7 +1,7 @@
 'use strict';
 (()=>{
 const $=s=>document.querySelector(s),root=$('#root'),tabs=$('#tabs'),modal=$('#modal'),expected=document.body.dataset.role;
-const nativeBridge=expected==='worker'&&window.ATNativePush&&typeof window.ATNativePush.postMessage==='function'?window.ATNativePush:null;
+const nativeBridge=['worker','admin'].includes(expected)&&window.ATNativePush&&typeof window.ATNativePush.postMessage==='function'?window.ATNativePush:null;
 let nativePermission='default',nativePrompted=false,nativePending=null;
 function nativeRequest(action){
  if(!nativeBridge)return Promise.reject(Error('Brak modułu Android.'));
@@ -19,7 +19,7 @@ if(nativeBridge)nativeBridge.onmessage=e=>{
  if(result.error)pending.reject(Error(result.error));else pending.resolve(result);
 };
 async function nativeEnroll(result,sendTest=false){
- if(!role||role!=='worker')return;
+ if(!role||role!==expected||!['worker','admin'].includes(role))return;
  if(result.permission!=='granted'||!result.token||!result.installation){pushRegistered=false;pushStage=result.optedOut?'Powiadomienia wyłączone.':result.permission==='denied'?'Zezwól na powiadomienia w ustawieniach telefonu.':'Zezwól na powiadomienia.';return;}
  const endpoint='fcm:'+result.token;
  await api('mobile-fcm-register',{token:result.token,installation:result.installation});
@@ -127,7 +127,7 @@ function team(){return `<div class="stack"><h1>Zespół</h1>${data.staff.map(s=>
 function pushPermission(){if(nativeBridge)return nativePermission;return 'Notification' in window?Notification.permission:'unsupported';}
 function pushPanel(){
  const permission=pushPermission(),labels={granted:'zezwolono',denied:'zablokowano',default:'jeszcze nie udzielono',unsupported:'niedostępna'};
- return `<div class="card push-box"><h3>Powiadomienia</h3><p class="noti-info">Nowe zlecenia i przypomnienia otrzymasz również po zamknięciu aplikacji, jeśli telefon zezwoli na powiadomienia.</p><div class="row"><small>Zgoda telefonu</small><span class="status ${permission==='granted'?'good':'warn'}">${esc(labels[permission]||permission)}</span></div><div class="row"><small>Rejestracja na serwerze</small><span class="status ${pushRegistered?'good':'warn'}">${pushRegistered?'Aktywna':'Brak'}</span></div><p class="push-stage" role="status">${esc(pushStage|| (pushPreparing?'Sprawdzam połączenie…':'Gotowe do włączenia'))}</p>${pushError?`<p class="error" role="alert">${esc(pushError)}</p>`:''}${pushNotice?`<p class="good" role="status">${esc(pushNotice)}</p>`:''}${pushBusy?'<button class="primary wide" disabled>Trwa łączenie…</button>':pushRegistered?button('Wyślij powiadomienie testowe','push-test','','primary wide')+button('Wyłącz powiadomienia','push-disable','','wide'):pushEnableButton()}${!pushBusy?button('Sprawdź ponownie','push-check','','wide'):''}${pushError&&!pushBusy&&!nativeBridge?setupPushLink():''}${permission==='granted'&&pushRegistration?.active&&!pushBusy?button('Sprawdź powiadomienie na telefonie','push-local','','wide'):''}</div>`;
+ return `<div class="card push-box"><h3>Powiadomienia</h3><p class="noti-info">${role==='admin'?'Odpowiedzi pracowników i przypomnienia otrzymasz także po zamknięciu aplikacji.':'Nowe zlecenia i przypomnienia otrzymasz również po zamknięciu aplikacji, jeśli telefon zezwoli na powiadomienia.'}</p><div class="row"><small>Zgoda telefonu</small><span class="status ${permission==='granted'?'good':'warn'}">${esc(labels[permission]||permission)}</span></div><div class="row"><small>Rejestracja na serwerze</small><span class="status ${pushRegistered?'good':'warn'}">${pushRegistered?'Aktywna':'Brak'}</span></div><p class="push-stage" role="status">${esc(pushStage|| (pushPreparing?'Sprawdzam połączenie…':'Gotowe do włączenia'))}</p>${pushError?`<p class="error" role="alert">${esc(pushError)}</p>`:''}${pushNotice?`<p class="good" role="status">${esc(pushNotice)}</p>`:''}${pushBusy?'<button class="primary wide" disabled>Trwa łączenie…</button>':pushRegistered?button('Wyślij powiadomienie testowe','push-test','','primary wide')+button('Wyłącz powiadomienia','push-disable','','wide'):pushEnableButton()}${!pushBusy?button('Sprawdź ponownie','push-check','','wide'):''}${pushError&&!pushBusy&&!nativeBridge?setupPushLink():''}${permission==='granted'&&pushRegistration?.active&&!pushBusy?button('Sprawdź powiadomienie na telefonie','push-local','','wide'):''}</div>`;
 }
 function settings(){return `<div class="stack"><h1>Ustawienia</h1>${pushPanel()}<div class="card"><h3>Konto</h3><p>${esc(name)}</p><small>${role==='admin'?'Administrator':'Pracownik'} · ${lastSync?'Synchronizacja: '+esc(lastSync):''}</small>${button('Wyloguj się','logout','','danger')}</div><div class="card install"><h3>Instalacja</h3>${installInstructions()}</div><p class="muted tiny">Dane są przechowywane w firmowej bazie. START/STOP wymagają internetu; licznik po zapisaniu START pracuje według czasu serwera również po zamknięciu aplikacji.</p></div>`;}
 const navs=()=>role==='admin'?[['home','⌂','Start'],['calendar','▦','Terminy'],['hours','◷','Godziny'],['jobs','▤','Roboty'],['team','♟','Zespół']]:[['home','⌂','Start'],['calendar','▦','Terminy'],['hours','◷','Godziny'],['settings','⚙','Więcej']];

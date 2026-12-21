@@ -60,15 +60,15 @@ Deno.serve(async req=>{
   // Generic notification text: no client, financial, or staff data in notification payloads.
   async function deliver(row:any){
    let outcome='failed';
-   const event=row.kind==='offer'||row.kind==='test';
+   const event=row.kind==='offer'||row.kind==='test'||row.kind==='response';
    const native=fcmPattern.exec(row.endpoint);
    if(native||endpointPattern.test(row.endpoint)){
     const left=event?60:Math.round((Date.parse(row.scheduled_at)-Date.now())/60000);
     if(left>0){try{
      const time=event?'':new Intl.DateTimeFormat('pl-PL',{timeZone:'Europe/Warsaw',day:'numeric',month:'numeric',hour:'2-digit',minute:'2-digit'}).format(new Date(row.scheduled_at));
-     const body=row.kind==='test'?'Test powiadomień A.T.-ELECTRIC — działa!':row.kind==='offer'?'Nowe zlecenie! Otwórz aplikację i zgłoś, czy możesz je przyjąć.':`Zbliża się zlecenie: ${time}. Szczegóły w aplikacji.`;
-     if(native){outcome=await nativeSend(native[1],body,String(row.tag),row.kind==='offer'?'offers':'home',Math.min(3600,left*60));if(outcome==='sent')sent++;else failed++;}
-     else {await webpush.sendNotification({endpoint:row.endpoint,keys:{p256dh:row.p256dh,auth:row.auth}},JSON.stringify({body,tag:row.tag,screen:row.kind==='offer'?'offers':'home'}),{TTL:Math.min(3600,left*60),urgency:'high',timeout:6000});outcome='sent';sent++;}
+     const body=row.kind==='response'?'Pracownik odpowiedział na zlecenie. Sprawdź zgłoszenia w panelu.':row.kind==='test'?'Test powiadomień A.T.-ELECTRIC — działa!':row.kind==='offer'?'Nowe zlecenie! Otwórz aplikację i zgłoś, czy możesz je przyjąć.':`Zbliża się zlecenie: ${time}. Szczegóły w aplikacji.`;
+     if(native){outcome=await nativeSend(native[1],body,String(row.tag),(row.kind==='offer'||row.kind==='response')?'offers':'home',Math.min(3600,left*60));if(outcome==='sent')sent++;else failed++;}
+     else {await webpush.sendNotification({endpoint:row.endpoint,keys:{p256dh:row.p256dh,auth:row.auth}},JSON.stringify({body,tag:row.tag,screen:(row.kind==='offer'||row.kind==='response')?'offers':'home'}),{TTL:Math.min(3600,left*60),urgency:'high',timeout:6000});outcome='sent';sent++;}
     }catch(e){const status=(e as {statusCode?:number})?.statusCode;outcome=status===404||status===410?'gone':!status||status===429||status>=500?'retry':'failed';failed++;}}
    }
    await rpc(event?'crm_mobile_event_finish':'crm_mobile_push_finish',{p_id:row.id,p_claim:row.claim_id,p_result:outcome});

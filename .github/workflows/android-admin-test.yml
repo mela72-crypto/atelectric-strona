@@ -1,0 +1,38 @@
+name: Build Android administrator APK
+on:
+  push:
+    branches: [crm-panel-v1]
+    paths: ['android-admin/**', '.github/workflows/android-admin-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build test APK
+        working-directory: android-admin
+        run: gradle --no-daemon :app:assembleDebug
+      - name: Prepare installer
+        run: cp android-admin/app/build/outputs/apk/debug/app-debug.apk AT-ELECTRIC-Administrator-test.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AT-ELECTRIC-Administrator-test
+          path: AT-ELECTRIC-Administrator-test.apk
+          if-no-files-found: error
+      - name: Publish direct test download
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          TAG="android-admin-test-${GITHUB_SHA:0:8}"
+          gh release create "$TAG" AT-ELECTRIC-Administrator-test.apk --target "$GITHUB_SHA" --prerelease --title "A.T.-ELECTRIC Administrator - Android (test)" --notes "Testowy instalator Android, osobny od aplikacji pracowniczej. Dostęp wyłącznie po zalogowaniu kontem administratora. Wersja debug."

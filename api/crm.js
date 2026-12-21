@@ -158,7 +158,7 @@ module.exports=async function(req,res){
       return res.status(200).json({key:typeof key==="string"?key:null,role:who.role});
     }
     if(action==="mobile-fcm-register"&&req.method==="POST"){
-      if(who.role!=="worker")throw new HttpError(403,"Tylko aplikacja pracownika.");
+      if(!["worker","admin"].includes(who.role))throw new HttpError(403,"Brak uprawnień.");
       const deviceToken=string(body.token,1024,true),installation=uuid(body.installation);
       if(!/^[A-Za-z0-9_:\-]{20,1024}$/.test(deviceToken))throw new HttpError(400,"Nieprawidłowy identyfikator telefonu.");
       const registered=checkDb(await call(cfg,"/rest/v1/rpc/crm_mobile_fcm_register",{method:"POST",token,body:{p_token:deviceToken,p_installation:installation}}));
