@@ -440,7 +440,7 @@ module.exports=async function(req,res){
     if(action==="team-staff"&&req.method==="POST"){
       const v=body.values||{};if(typeof v.active!=="boolean")throw new HttpError(400,"Nieprawidłowy status.");
       const rate=v.rate_cents===null?null:cents(v.rate_cents);if(rate!==null&&rate>100000)throw new HttpError(400,"Nieprawidłowa stawka.");
-      checkDb(await call(cfg,"/rest/v1/rpc/crm_save_staff_profile",{method:"POST",token,body:{p_id:body.id?uuid(body.id):null,p_name:string(v.name,120,true),p_user:v.user_id?uuid(v.user_id):null,p_active:v.active,p_rate:rate,p_phone:string(v.phone||"",60),p_email:email(v.email||""),p_position:enumValue(v.position||"worker",["worker","foreman","manager"])}}),"Nie udało się zapisać pracownika. Sprawdź UUID konta.");return res.status(200).json({ok:true});
+      checkDb(await call(cfg,"/rest/v1/rpc/crm_save_staff_profile",{method:"POST",token,body:{p_id:body.id?uuid(body.id):null,p_name:string(v.name,120,true),p_user:v.user_id?uuid(v.user_id):null,p_active:v.active,p_rate:rate,p_phone:string(v.phone||"",60),p_email:email(v.email||""),p_position:enumValue(v.position||"worker",["worker","foreman","manager","contractor"])}}),"Nie udało się zapisać pracownika. Sprawdź UUID konta.");return res.status(200).json({ok:true});
     }
     if(action==="team-assign"&&req.method==="POST"){
       const v=body.values||{},job_id=uuid(v.job_id),staff_id=uuid(v.staff_id);

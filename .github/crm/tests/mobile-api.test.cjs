@@ -28,3 +28,5 @@ test('foreground inbox is worker-only and reads only own responses',async()=>{
  const calls=mock();let r=await request('mobile-offers',undefined,access);assert.equal(r.code,200);assert.deepEqual(r.body.offers,[]);assert(calls.some(c=>c.url.includes('crm_job_offers?select=id,title,city,scheduled_date,scheduled_time,is_open,revision')));assert(!calls.some(c=>c.url.includes('/crm_jobs?')));
  mock(true);r=await request('mobile-offers',undefined,access);assert.equal(r.code,403);
 });
+
+test('external contractor is a distinct position without administrator privilege',async()=>{const calls=mock(true);const values={name:'Zewnętrzny test',position:'contractor',phone:'',email:'',active:true,rate_cents:null};const r=await request('team-staff',{values},access);assert.equal(r.code,200);const payload=JSON.parse(calls.find(c=>c.url.includes('crm_save_staff_profile')).body);assert.equal(payload.p_position,'contractor');assert.equal(payload.p_rate,null);assert.equal(payload.p_user,null);mock(false);assert.equal((await request('team-staff',{values},access)).code,403);});
