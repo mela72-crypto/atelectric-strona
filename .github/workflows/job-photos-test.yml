@@ -1,0 +1,20 @@
+name: Job photo documentation tests
+on:
+  push:
+    branches: [crm-panel-v1]
+    paths: ['mobile/photos*', 'mobile/**/photos.html', 'api/crm.js', '.github/crm/tests/job-photos*', '.github/workflows/job-photos-test.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test .github/crm/tests/job-photos.test.cjs .github/crm/tests/mobile-api.test.cjs .github/crm/tests/crm.test.cjs
+      - run: npm install --no-save --package-lock=false playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - run: node .github/crm/tests/job-photos-ui.cjs

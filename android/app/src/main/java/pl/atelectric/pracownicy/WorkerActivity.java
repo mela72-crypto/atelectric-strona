@@ -4,6 +4,12 @@ import android.Manifest;
 import android.app.Activity;
 import android.app.NotificationManager;
 import android.content.Intent;
+import android.content.ClipData;
+import android.provider.MediaStore;
+import android.webkit.ValueCallback;
+import androidx.core.content.FileProvider;
+import java.io.File;
+import java.util.ArrayList;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
@@ -27,6 +33,10 @@ public final class WorkerActivity extends Activity {
     private static final String ORIGIN = "https://atelectric-strona-git-crm-panel-v1-mela72-cryptos-projects.vercel.app";
     private static final String HOME = ORIGIN + "/mobile/worker/index.html";
     private static final int REQUEST_NOTIFICATIONS = 935;
+    private static final int REQUEST_PHOTOS = 936;
+    private ValueCallback<Uri[]> photoCallback;
+    private Uri cameraOutput;
+    private File cameraFile;
     private WebView web;
     private SharedPreferences prefs;
     private JavaScriptReplyProxy awaitingPermission;
@@ -45,12 +55,24 @@ public final class WorkerActivity extends Activity {
         web.getSettings().setMixedContentMode(android.webkit.WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web,false);
-        web.setWebChromeClient(new WebChromeClient());
+        web.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> callback, FileChooserParams params) {
+                if(!photoPage(view.getUrl())){callback.onReceiveValue(null);return true;}
+                pickPhotos(callback);return true;
+            }
+        });
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView w,String url){
+                w.getSettings().setAllowContentAccess(photoPage(url));
+                super.onPageFinished(w,url);
+            }
             @Override public boolean shouldOverrideUrlLoading(WebView w, WebResourceRequest req) {
                 if(!req.isForMainFrame()) return true;
                 Uri uri=req.getUrl();
-                if (allowed(uri)) return false;
+                if (allowed(uri)) {
+                    w.getSettings().setAllowContentAccess(photoPage(uri.toString()));
+                    return false;
+                }
                 String scheme=uri.getScheme();
                 if (("https".equals(scheme)||"mailto".equals(scheme)||"tel".equals(scheme)||"geo".equals(scheme)) && req.hasGesture()) {
                     try { startActivity(new Intent(Intent.ACTION_VIEW,uri)); } catch (Exception ignored) {}
@@ -76,6 +98,57 @@ public final class WorkerActivity extends Activity {
             return insets;
         });
         openIntent(getIntent());
+    }
+    private boolean photoPage(String raw){
+        if(raw==null)return false;
+        Uri uri=Uri.parse(raw);return allowed(uri)&&"/mobile/worker/photos.html".equals(uri.getPath());
+    }
+    private void pickPhotos(ValueCallback<Uri[]> callback){
+        if(photoCallback!=null)photoCallback.onReceiveValue(null);
+        photoCallback=callback;cameraOutput=null;cameraFile=null;
+        web.getSettings().setAllowContentAccess(true);
+        Intent pick=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);pick.setType("image/*");
+        pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE,true);
+        pick.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        Intent chooser=Intent.createChooser(pick,"Wybierz zdjęcia lub zrób zdjęcie");
+        try{
+            File folder=new File(getCacheDir(),"job_photos");folder.mkdirs();
+            File[] old=folder.listFiles();
+            if(old!=null)for(File f:old)if(f.lastModified()<System.currentTimeMillis()-86400000L)f.delete();
+            Intent capture=new Intent(MediaStore.ACTION_IMAGE_CAPTURE);
+            if(capture.resolveActivity(getPackageManager())!=null){
+                cameraFile=File.createTempFile("photo_",".jpg",folder);
+                cameraOutput=FileProvider.getUriForFile(this,getPackageName()+".photos",cameraFile);
+                capture.putExtra(MediaStore.EXTRA_OUTPUT,cameraOutput);
+                capture.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);
+                capture.setClipData(ClipData.newRawUri("Zdjęcie",cameraOutput));
+                chooser.putExtra(Intent.EXTRA_INITIAL_INTENTS,new Intent[]{capture});
+            }
+            startActivityForResult(chooser,REQUEST_PHOTOS);
+        }catch(Exception e){
+            if(cameraFile!=null&&cameraFile.length()==0)cameraFile.delete();
+            cameraOutput=null;cameraFile=null;photoCallback=null;callback.onReceiveValue(null);
+        }
+    }
+    @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+        super.onActivityResult(requestCode,resultCode,data);
+        if(requestCode!=REQUEST_PHOTOS||photoCallback==null)return;
+        ValueCallback<Uri[]> callback=photoCallback;photoCallback=null;
+        ArrayList<Uri> urls=new ArrayList<>();
+        if(resultCode==RESULT_OK&&photoPage(web.getUrl())){
+            if(data!=null&&data.getClipData()!=null){
+                ClipData photos=data.getClipData();
+                for(int i=0;i<photos.getItemCount()&&urls.size()<12;i++){
+                    Uri u=photos.getItemAt(i).getUri();if(u!=null&&"content".equals(u.getScheme()))urls.add(u);
+                }
+            }else if(data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme()))urls.add(data.getData());
+            else if(cameraOutput!=null&&cameraFile!=null&&cameraFile.length()>0)urls.add(cameraOutput);
+        }
+        if(cameraOutput!=null)try{revokeUriPermission(cameraOutput,Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION);}catch(Exception ignored){}
+        if(cameraFile!=null&&cameraFile.length()==0)cameraFile.delete();
+        cameraOutput=null;cameraFile=null;
+        callback.onReceiveValue(urls.isEmpty()?null:urls.toArray(new Uri[0]));
     }
     private boolean allowed(Uri uri){
         return uri!=null && "https".equals(uri.getScheme()) && Uri.parse(ORIGIN).getHost().equals(uri.getHost()) &&

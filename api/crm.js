@@ -56,9 +56,9 @@ async function identity(cfg,token){
   throw new HttpError(403,"Konto nie ma uprawnień do panelu.");
 }
 function bodyOf(req){
-  if(!String(req.headers["content-type"]||"").startsWith("application/json")||Number(req.headers["content-length"]||0)>20000)throw new HttpError(400,"Nieprawidłowe żądanie.");
+  if(!String(req.headers["content-type"]||"").startsWith("application/json")||Number(req.headers["content-length"]||0)>1230000)throw new HttpError(400,"Nieprawidłowe żądanie.");
   let body=req.body;
-  try{if(typeof body==="string")body=JSON.parse(body);if(!body||typeof body!=="object"||Array.isArray(body)||JSON.stringify(body).length>18000)throw Error();}
+  try{if(typeof body==="string")body=JSON.parse(body);if(!body||typeof body!=="object"||Array.isArray(body)||JSON.stringify(body).length>(body.action==="job-photo-upload"?1210000:18000))throw Error();}
   catch{throw new HttpError(400,"Nieprawidłowe dane.");}
   return body;
 }
@@ -93,11 +93,36 @@ function validate(type,v,creating){
 }
 function checkDb(response,message="Nie udało się zapisać danych. Sprawdź pola i spróbuj ponownie."){
   if(response.ok)return response.data;
+  if(response.data?.message==="crm_photos_required")throw new HttpError(409,"Brakuje dokumentacji zdjęciowej: minimum 2 zdjęcia przed, 2 w trakcie i 2 po realizacji. Otwórz dokumentację zlecenia.");
+  if(response.data?.message==="crm_photos_present")throw new HttpError(409,"Zlecenie ma dokumentację zdjęciową. Zamiast usuwać, anuluj zlecenie.");
   if(response.status===401)throw new HttpError(401,"Sesja wygasła.");
   if(response.status===403)throw new HttpError(403,"Brak uprawnień.");
   if(response.status>=500)throw new HttpError(503,"Baza danych jest chwilowo niedostępna.");
   throw new HttpError(400,message);
 }
+
+const PHOTO_STAGES=["before","during","after"];
+const PHOTO_FILE=/^[0-9a-f]{64}\.jpg$/;
+async function jobPhotoState(cfg,token,job){
+  const r=await call(cfg,"/rest/v1/rpc/crm_job_photo_state",{method:"POST",token,body:{p_job:job}});
+  if(!r.ok)throw new HttpError(r.status===401?401:r.status===403?403:503,r.status===403?"Brak dostępu do dokumentacji.":"Nie udało się odczytać dokumentacji.");
+  if(!r.data||!Array.isArray(r.data.items))throw new HttpError(503,"Dokumentacja chwilowo niedostępna.");
+  return r.data;
+}
+function decodePhoto(v){
+  if(typeof v!=="string"||v.length>1200000||!/^[A-Za-z0-9+/]+={0,2}$/.test(v)||v.length%4!==0)throw new HttpError(400,"Nieprawidłowy plik zdjęcia.");
+  const b=Buffer.from(v,"base64");
+  if(b.length<32||b.length>900000||b[0]!==255||b[1]!==216||b[2]!==255||b[b.length-2]!==255||b[b.length-1]!==217)throw new HttpError(400,"Wybierz prawidłowe zdjęcie JPG o wielkości do 900 kB.");
+  return b;
+}
+async function storagePhoto(cfg,token,job,stage,file,bytes){
+  const path="/storage/v1/object/"+(bytes?"":"authenticated/")+"crm-job-photos/"+job+"/"+stage+"/"+file;
+  const headers={apikey:cfg.key,Authorization:"Bearer "+token};
+  if(bytes)Object.assign(headers,{"Content-Type":"image/jpeg","x-upsert":"false","cache-control":"0"});
+  try{return await fetch(cfg.url+path,{method:bytes?"POST":"GET",headers,...(bytes?{body:bytes}:{}),signal:AbortSignal.timeout(20000),redirect:"error"});}
+  catch{throw new HttpError(503,"Nie można połączyć się z magazynem zdjęć. Spróbuj ponownie.");}
+}
+
 module.exports=async function(req,res){
   res.setHeader("Cache-Control","private, no-store, max-age=0");
   res.setHeader("X-Content-Type-Options","nosniff");
@@ -153,6 +178,44 @@ module.exports=async function(req,res){
       if(action==="mobile-logout"||refreshFrom(req))clearMobileSession(res);else res.setHeader("Set-Cookie",cookie("",0));return res.status(200).json({ok:true});
     }
     const token=tokenFrom(req);const who=await identity(cfg,token);
+
+    if(action==="job-photo-state"&&req.method==="GET"){
+      const job=uuid(new URL(req.url,"https://crm.invalid").searchParams.get("job"));
+      return res.status(200).json(await jobPhotoState(cfg,token,job));
+    }
+    if(action==="job-photo-enable"&&req.method==="POST"){
+      if(who.role!=="admin")throw new HttpError(403,"Tylko administrator może włączyć wymaganie dokumentacji.");
+      const job=uuid(body.job),state=await jobPhotoState(cfg,token,job);
+      if(!state.can_upload)throw new HttpError(409,"Zlecenie jest zamknięte.");
+      const rows=checkDb(await call(cfg,"/rest/v1/crm_jobs?id=eq."+job+"&status=in.(planned,in_progress)",{method:"PATCH",token,body:{photo_required:true},prefer:"return=representation"}));
+      if(!Array.isArray(rows)||rows.length!==1)throw new HttpError(404,"Nie znaleziono aktywnego zlecenia.");
+      return res.status(200).json({ok:true});
+    }
+    if(action==="job-photo-upload"&&req.method==="POST"){
+      const job=uuid(body.job),stage=enumValue(body.stage,PHOTO_STAGES),bytes=decodePhoto(body.image);
+      const state=await jobPhotoState(cfg,token,job);
+      if(!state.can_upload)throw new HttpError(409,"Dokumentacja tego zlecenia jest zamknięta.");
+      const file=createHash("sha256").update(bytes).digest("hex")+".jpg";
+      if(state.items.some(i=>i.file===file))throw new HttpError(409,"To zdjęcie jest już w dokumentacji. Dodaj inne.");
+      if(state.items.filter(i=>i.stage===stage).length>=12)throw new HttpError(409,"Osiągnięto limit 12 zdjęć na etap.");
+      const uploaded=await storagePhoto(cfg,token,job,stage,file,bytes);
+      if(!uploaded.ok)throw new HttpError(uploaded.status===403?403:409,"Nie udało się zapisać zdjęcia. Odśwież dokumentację i spróbuj ponownie.");
+      return res.status(200).json({ok:true});
+    }
+    if(action==="job-photo-view"&&req.method==="GET"){
+      const q=new URL(req.url,"https://crm.invalid").searchParams;
+      const job=uuid(q.get("job")),stage=enumValue(q.get("stage"),PHOTO_STAGES),file=q.get("file");
+      if(!PHOTO_FILE.test(file||""))throw new HttpError(400,"Nieprawidłowe zdjęcie.");
+      const state=await jobPhotoState(cfg,token,job);
+      if(!state.items.some(i=>i.stage===stage&&i.file===file))throw new HttpError(404,"Nie znaleziono zdjęcia.");
+      const image=await storagePhoto(cfg,token,job,stage,file);
+      if(!image.ok)throw new HttpError(image.status===403?403:404,"Nie znaleziono zdjęcia.");
+      const bytes=Buffer.from(await image.arrayBuffer());
+      if(bytes.length>900000||bytes.length<32||bytes[0]!==255||bytes[1]!==216||bytes[2]!==255)throw new HttpError(422,"Nieprawidłowy plik.");
+      res.setHeader("Content-Type","image/jpeg");
+      res.setHeader("Content-Disposition","inline");
+      res.status(200);return res.end(bytes);
+    }
     if(action==="mobile-push-key"&&req.method==="GET"){
       const key=checkDb(await call(cfg,"/rest/v1/rpc/crm_mobile_push_key",{method:"POST",token,body:{p_role:who.role}}));
       return res.status(200).json({key:typeof key==="string"?key:null,role:who.role});

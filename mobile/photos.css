@@ -1,0 +1,14 @@
+
+.photo-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:10px;margin-top:12px}
+.photo-thumb{display:block;width:100%;border:1px solid #485363;border-radius:12px;background:#1a222e;padding:0;overflow:hidden;text-align:left;color:inherit;cursor:pointer}
+.photo-thumb img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.photo-thumb small{display:block;padding:6px;overflow:hidden;text-overflow:ellipsis}
+.photo-control{margin:12px 0}.photo-control input[type=file]{display:block;width:100%;margin-top:8px;max-width:100%;font-size:14px}
+.photo-control input::file-selector-button{border:0;border-radius:8px;background:#263340;color:#fff;padding:10px;margin-right:6px}
+.photo-progress{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;padding:12px 0}
+.photo-progress span{border:1px solid #364354;border-radius:8px;text-align:center;padding:8px;font-size:13px}
+.photo-progress b{display:block;font-size:22px}
+.photo-progress .complete{border-color:#3a9a72;color:#73e0ad}
+#large-photo{display:block;max-width:100%;max-height:70vh;object-fit:contain;margin:auto}
+#photo-dialog{max-width:min(94vw,850px);width:100%}
+.photo-link{display:inline-block;margin:5px 0}
