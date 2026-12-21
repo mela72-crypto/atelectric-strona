@@ -157,6 +157,13 @@ module.exports=async function(req,res){
       const key=checkDb(await call(cfg,"/rest/v1/rpc/crm_mobile_push_key",{method:"POST",token,body:{p_role:who.role}}));
       return res.status(200).json({key:typeof key==="string"?key:null,role:who.role});
     }
+    if(action==="mobile-fcm-register"&&req.method==="POST"){
+      if(who.role!=="worker")throw new HttpError(403,"Tylko aplikacja pracownika.");
+      const deviceToken=string(body.token,1024,true),installation=uuid(body.installation);
+      if(!/^[A-Za-z0-9_:\-]{20,1024}$/.test(deviceToken))throw new HttpError(400,"Nieprawidłowy identyfikator telefonu.");
+      const registered=checkDb(await call(cfg,"/rest/v1/rpc/crm_mobile_fcm_register",{method:"POST",token,body:{p_token:deviceToken,p_installation:installation}}));
+      if(registered!==true)throw new HttpError(409,"Nie udało się połączyć telefonu.");return res.status(200).json({ok:true});
+    }
     if(["mobile-push-register","mobile-push-unregister"].includes(action)&&req.method==="POST"){
       const endpoint=string(body.endpoint,1600,true);
       if(action==="mobile-push-unregister"){checkDb(await call(cfg,"/rest/v1/rpc/crm_mobile_push_unregister",{method:"POST",token,body:{p_endpoint:endpoint}}));return res.status(200).json({ok:true});}
