@@ -1,0 +1,18 @@
+'use strict';
+const {chromium,webkit}=require('playwright'),assert=require('node:assert/strict'),http=require('node:http'),fs=require('node:fs'),path=require('node:path');
+const base=path.resolve(__dirname,'../../..');
+const staffId='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',id='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+const server=http.createServer((req,res)=>{const file=path.resolve(base,'.'+new URL(req.url,'http://localhost').pathname);if(!file.startsWith(base+path.sep)||!fs.existsSync(file)){res.writeHead(404);res.end();return;}const type={'.html':'text/html','.js':'application/javascript','.css':'text/css'}[path.extname(file)]||'text/plain';res.setHeader('content-type',type+'; charset=utf-8');res.end(fs.readFileSync(file));});
+(async()=>{await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port;let browser;try{
+ browser=await (process.env.IOS_TEST?webkit:chromium).launch({headless:true,...(!process.env.IOS_TEST&&process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),args:process.env.IOS_TEST?[]:['--no-sandbox']});
+ const page=await browser.newPage({viewport:{width:393,height:852}});let role='admin',writes=0,settlements=[{id,staff_id:staffId,title:'Test rozliczenia',amount_cents:290000,paid_cents:100000,recorded_on:'2026-01-01',crm_staff_payouts:[{amount_cents:100000,paid_on:'2026-01-01',notes:''}]}];
+ page.on('dialog',d=>d.accept());
+ await page.route('**/api/crm*',async route=>{const req=route.request();const body=req.method()==='POST'?req.postDataJSON():null;if(body?.action==='staff-payout-create'){writes++;const s=settlements.find(x=>x.id===body.settlement_id);s.paid_cents+=body.amount_cents;s.crm_staff_payouts.push(body);return route.fulfill({json:{ok:true}});}
+ if(body?.action==='staff-settlement-create'){writes++;settlements.unshift({...body,paid_cents:0,crm_staff_payouts:[]});return route.fulfill({json:{ok:true}});}
+ return route.fulfill({json:{role,settlements,staff:role==='admin'?[{id:staffId,name:'Pracownik testowy',active:true}]:[],limited:false}});});
+ await page.goto(url+'/mobile/admin/settlements.html');await page.getByText('Test rozliczenia',{exact:true}).waitFor();assert.match(await page.locator('.balance strong').innerText(),/1\s900,00/);
+ await page.getByText('Historia wypłat (1)').click();assert.match(await page.locator('.payout').innerText(),/1\s000,00/);
+ await page.getByRole('button',{name:'+ Zapisz wypłatę'}).click();await page.locator('input[name=amount]').fill('900');await page.getByRole('button',{name:'Zapisz',exact:true}).click();await page.waitForFunction(()=>document.querySelector('.balance strong')?.textContent.replace(/\s/g,'').includes('1000,00'));assert.equal(writes,1);
+ await page.getByRole('button',{name:'+ Nowe rozliczenie'}).click();await page.locator('select[name=staff_id]').selectOption(staffId);await page.locator('input[name=title]').fill('Inne rozliczenie');await page.locator('input[name=amount]').fill('500');await page.getByRole('button',{name:'Zapisz',exact:true}).click();await page.getByText('Inne rozliczenie',{exact:true}).waitFor();assert.equal(writes,2);
+ role='worker';await page.goto(url+'/mobile/worker/settlements.html');await page.getByText('Test rozliczenia',{exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:'+ Zapisz wypłatę'}).count(),0);assert.equal(await page.getByRole('button',{name:'+ Nowe rozliczenie'}).count(),0);assert.equal(await page.locator('#filter').count(),0);console.log(process.env.IOS_TEST?'WebKit: OK':'Chromium: OK');
+ }finally{await browser?.close();server.close();}})().catch(e=>{console.error(e);process.exitCode=1;});

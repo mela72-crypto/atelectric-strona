@@ -179,6 +179,31 @@ module.exports=async function(req,res){
     }
     const token=tokenFrom(req);const who=await identity(cfg,token);
 
+    if(action==="staff-settlements"&&req.method==="GET"){
+      const rows=checkDb(await call(cfg,"/rest/v1/crm_staff_settlements?select=id,staff_id,title,amount_cents,paid_cents,recorded_on,crm_staff_payouts(id,amount_cents,paid_on,notes)&order=created_at.desc,id.desc&crm_staff_payouts.order=paid_on.desc,created_at.desc&limit=500&crm_staff_payouts.limit=1000"+(who.role==="worker"?"&staff_id=eq."+who.staff_id:""),{token}),"Nie udało się odczytać rozliczeń.");
+      const settlements=who.role==="worker"?rows.filter(r=>r.staff_id===who.staff_id):rows;
+      const staff=who.role==="admin"?checkDb(await call(cfg,"/rest/v1/crm_staff?select=id,name,active&order=name.asc&limit=500",{token}),"Nie udało się pobrać pracowników."):[];
+      return res.status(200).json({role:who.role,settlements,staff,limited:rows.length>=500});
+    }
+    if(["staff-settlement-create","staff-payout-create"].includes(action)&&req.method==="POST"){
+      if(who.role!=="admin")throw new HttpError(403,"Tylko administrator może zapisywać rozliczenia i wypłaty.");
+      const id=uuid(body.id),amount_cents=cents(body.amount_cents,true);
+      const isPayout=action==="staff-payout-create";
+      const table=isPayout?"crm_staff_payouts":"crm_staff_settlements";
+      const record=isPayout?{id,settlement_id:uuid(body.settlement_id),amount_cents,paid_on:validDate(body.paid_on,true),notes:string(body.notes??"",500)}:
+        {id,staff_id:uuid(body.staff_id),title:string(body.title,180,true),amount_cents,recorded_on:validDate(body.recorded_on,true)};
+      if(record.paid_on>warsawToday()||record.recorded_on>warsawToday())throw new HttpError(400,"Nie można zapisać przyszłej daty.");
+      const result=await call(cfg,"/rest/v1/"+table,{method:"POST",token,body:record,prefer:"return=minimal"});
+      if(result.data?.message==="crm_payout_exceeds_balance")throw new HttpError(409,"Kwota wypłaty przekracza pozostałe saldo.");
+      if(result.data?.code==="23505"){
+        const saved=checkDb(await call(cfg,"/rest/v1/"+table+"?select="+Object.keys(record).join(",")+"&id=eq."+id,{token}));
+        if(saved?.length===1&&Object.keys(record).every(k=>saved[0][k]===record[k]))return res.status(200).json({ok:true});
+        throw new HttpError(409,"Wpis już istnieje. Odśwież rozliczenia.");
+      }
+      checkDb(result);
+      return res.status(200).json({ok:true});
+    }
+
     if(action==="job-photo-state"&&req.method==="GET"){
       const job=uuid(new URL(req.url,"https://crm.invalid").searchParams.get("job"));
       return res.status(200).json(await jobPhotoState(cfg,token,job));
