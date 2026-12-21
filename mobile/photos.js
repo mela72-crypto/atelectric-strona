@@ -1,6 +1,7 @@
 'use strict';
 (()=>{
 const $=s=>document.querySelector(s),root=$('#root'),role=document.body.dataset.role,query=new URLSearchParams(location.search),job=query.get('job')||'';
+const ios=/iPhone|iPad|iPod/i.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
 const stages=[['before','Przed realizacją'],['during','W trakcie realizacji'],['after','Po zakończeniu']];
 let state=null,busy=false,refreshed=false,message='';
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -18,7 +19,7 @@ function render(){
  const counts=Object.fromEntries(stages.map(([id])=>[id,state.items.filter(x=>x.stage===id).length]));
  root.innerHTML='<div class="stack"><section class="card hero"><h1>'+esc(state.title)+'</h1><h2>Dokumentacja zdjęciowa</h2><div class="photo-progress">'+stages.map(([id,n])=>'<span class="'+(counts[id]>=2?'complete':'')+'">'+esc(n)+'<b>'+counts[id]+'/2</b></span>').join('')+'</div><p class="'+(state.ready?'good':'warn')+'">'+(state.required?(state.ready?'Komplet zdjęć. Dokumentacja nie blokuje zakończenia i zatwierdzenia godzin.':'Brakuje wymaganych zdjęć. Zakończenie zlecenia i zatwierdzenie godzin są zablokowane.'):'Dokumentacja jest na razie opcjonalna. Zdjęcia można dodać, jeśli zlecenie jest aktywne.')+'</p><small>Zdjęcia są wspólne dla ekipy. STOP zapisuje faktyczny czas pracy niezależnie od dokumentacji.</small>'+(role==='admin'&&state.can_upload&&!state.required?'<button class="primary wide" type="button" id="enable-required">Wymagaj dokumentacji w tym zleceniu</button>':'')+'</section><p role="status" id="photo-message" class="muted">'+esc(message)+'</p>'+stages.map(([id,n])=>{
  const xs=state.items.filter(x=>x.stage===id);
- return '<section class="card"><div class="row"><h2>'+esc(n)+'</h2><span class="status '+(counts[id]>=2?'good':'')+'">'+counts[id]+'/2</span></div><div class="photo-gallery">'+xs.map(x=>'<button type="button" class="photo-thumb" data-file="'+esc(x.file)+'" data-stage="'+id+'"><img loading="lazy" src="'+esc(imageUrl(x))+'" alt="Zdjęcie '+esc(n)+'"><small>'+esc(new Date(x.created_at).toLocaleString('pl-PL',{timeZone:'Europe/Warsaw'}))+'</small></button>').join('')+'</div>'+(!xs.length?'<p class="muted">Nie dodano zdjęć.</p>':'')+(state.can_upload&&counts[id]<12?'<label class="photo-control"><span class="label">Dodaj zdjęcia (aparat lub galeria)</span><input type="file" accept="image/*" multiple data-upload="'+id+'" '+(busy?'disabled':'')+'></label>':'')+'</section>';
+ return '<section class="card"><div class="row"><h2>'+esc(n)+'</h2><span class="status '+(counts[id]>=2?'good':'')+'">'+counts[id]+'/2</span></div><div class="photo-gallery">'+xs.map((x,i)=>'<button type="button" class="photo-thumb" data-file="'+esc(x.file)+'" data-stage="'+id+'"><img loading="'+(i<2?'eager':'lazy')+'" src="'+esc(imageUrl(x))+'" alt="Zdjęcie '+esc(n)+'"><small>'+esc(new Date(x.created_at).toLocaleString('pl-PL',{timeZone:'Europe/Warsaw'}))+'</small></button>').join('')+'</div>'+(!xs.length?'<p class="muted">Nie dodano zdjęć.</p>':'')+(state.can_upload&&counts[id]<12?'<label class="photo-control"><span class="label">'+(ios?'Wybierz z galerii':'Dodaj zdjęcia (aparat lub galeria)')+'</span><input type="file" accept="image/*" multiple data-upload="'+id+'" '+(busy?'disabled':'')+'></label>'+(ios?'<label class="photo-control"><span class="label">Zrób zdjęcie aparatem</span><input type="file" accept="image/*" capture="environment" data-upload="'+id+'" '+(busy?'disabled':'')+'></label>':'')+'':'')+'</section>';
  }).join('')+'</div>';
 }
 async function load(){state=await request('job-photo-state');render();}
@@ -38,6 +39,7 @@ async function compress(file){
  }
  throw Error('Zdjęcie jest za duże. Wybierz mniejsze.');
 }
+root.addEventListener('error',e=>{if(e.target.matches('img')&&e.target.closest('.photo-thumb')){const b=e.target.closest('.photo-thumb');if(!b.querySelector('.photo-error')){const n=document.createElement('span');n.className='photo-error';n.textContent='Nie wczytano miniatury. Dotknij, aby otworzyć.';b.append(n);}}},true);
 root.addEventListener('change',async e=>{
  const input=e.target.closest('input[data-upload]');if(!input||busy||!state?.can_upload)return;
  const files=Array.from(input.files||[]);if(!files.length)return;

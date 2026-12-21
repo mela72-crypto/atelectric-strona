@@ -1,5 +1,5 @@
 // Isolated browser UI test. All requests are served by a synthetic localhost server.
-const {chromium}=require('playwright'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');
+const {chromium,webkit,devices}=require('playwright'),http=require('node:http'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const base=path.resolve(__dirname,'../../..'),id='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
 let required=false,items=[],role='admin';
 const src=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==','base64');
@@ -12,8 +12,9 @@ const srv=http.createServer((req,res)=>{const u=new URL(req.url,'http://localhos
  res.setHeader('content-type','application/json');res.end(JSON.stringify(answer));});return;}
  try{const p=path.join(base,u.pathname),ext=path.extname(p);res.setHeader('content-type',({'.html':'text/html','.js':'application/javascript','.css':'text/css'}[ext]||'application/octet-stream'));res.end(fs.readFileSync(p));}catch{res.statusCode=404;res.end();}});
 (async()=>{await new Promise(r=>srv.listen(0,'127.0.0.1',r));let browser;try{
- browser=await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox']});
- const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true});const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
+ const ios=process.env.IOS_TEST==='1';
+ browser=ios?await webkit.launch({headless:true}):await chromium.launch({...(process.env.CHROMIUM_PATH?{executablePath:process.env.CHROMIUM_PATH}:{}),headless:true,args:['--no-sandbox']});
+ const page=await browser.newPage(ios?{...devices['iPhone 13']}:{viewport:{width:390,height:844},isMobile:true,hasTouch:true});const errors=[];page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  const origin='http://127.0.0.1:'+srv.address().port;
  await page.goto(origin+'/mobile/admin/photos.html?job='+id);
  await page.getByText('Wymagaj dokumentacji w tym zleceniu').click();
@@ -22,7 +23,8 @@ const srv=http.createServer((req,res)=>{const u=new URL(req.url,'http://localhos
   for(let i=0;i<2;i++){
    // Generate a genuine distinct PNG in the browser so image decoding is exercised.
    const png=await page.evaluate(i=>{let c=document.createElement('canvas');c.width=640;c.height=480;let ctx=c.getContext('2d');ctx.fillStyle=i?'#225577':'#aa6622';ctx.fillRect(0,0,c.width,c.height);ctx.fillStyle='#fff';ctx.fillText('Test photo '+i,15,20);return c.toDataURL('image/png').split(',')[1]},i);
-   await page.locator('input[data-upload="'+stage+'"]').setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
+   if(ios)assert.equal(await page.locator('input[data-upload="'+stage+'"][capture="environment"]').count(),1);
+   await page.locator('input[data-upload="'+stage+'"]'+(ios&&i===0?'[capture="environment"]':'[multiple]')).setInputFiles({name:'test.png',mimeType:'image/png',buffer:Buffer.from(png,'base64')});
    await page.waitForFunction(({stage,n})=>document.querySelectorAll('button[data-stage="'+stage+'"]').length===n&&!!document.querySelector('input[data-upload="'+stage+'"]:not([disabled])'),{stage,n:i+1});
   }
  }

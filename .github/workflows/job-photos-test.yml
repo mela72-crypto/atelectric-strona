@@ -2,7 +2,7 @@ name: Job photo documentation tests
 on:
   push:
     branches: [crm-panel-v1]
-    paths: ['mobile/photos*', 'mobile/**/photos.html', 'api/crm.js', '.github/crm/tests/job-photos*', '.github/workflows/job-photos-test.yml']
+    paths: ['mobile/app.js', 'mobile/photos*', 'mobile/**/photos.html', 'api/crm.js', '.github/crm/tests/job-photos*', '.github/crm/tests/availability-push-ui.cjs', '.github/workflows/job-photos-test.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -16,5 +16,8 @@ jobs:
           node-version: '22'
       - run: node --test .github/crm/tests/job-photos.test.cjs .github/crm/tests/mobile-api.test.cjs .github/crm/tests/crm.test.cjs
       - run: npm install --no-save --package-lock=false playwright@1.62.1
-      - run: npx playwright install --with-deps chromium
+      - run: npx playwright install --with-deps chromium webkit
       - run: node .github/crm/tests/job-photos-ui.cjs
+      - run: IOS_TEST=1 node .github/crm/tests/job-photos-ui.cjs
+      - run: node .github/crm/tests/availability-push-ui.cjs
+      - run: IOS_TEST=1 node .github/crm/tests/availability-push-ui.cjs
