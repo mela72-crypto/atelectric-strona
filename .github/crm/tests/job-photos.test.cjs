@@ -12,7 +12,7 @@ function mock({admin=false,allow=true,items=[],required=true,uploadable=true}={}
   if(url.includes('crm_staff?select=id,user_id'))return response([{id:ID,user_id:ID,name:'Worker',active:true}]);
   if(url.includes('rpc/crm_job_photo_state'))return allow&&JSON.parse(o.body).p_job===ID?response({job_id:ID,title:'Test',required,ready:!required,can_upload:uploadable,items}):response({message:'not authorized'},403);
   if(url.includes('/storage/v1/object/'))return o.method==='POST'?response({Key:'saved'}):new Response(img,{headers:{'Content-Type':'image/jpeg'}});
-  if(url.includes('rpc/crm_complete_assignment')||url.includes('crm_time_entries?id=eq.'))return response({message:'crm_photos_required'},400);
+  if(url.includes('rpc/crm_complete_with_mileage')||url.includes('crm_time_entries?id=eq.'))return response({message:'crm_photos_required'},400);
   if(url.includes('crm_jobs?id=eq.'))return response([{id:ID,photo_required:true}]);
   return response([]);
  };

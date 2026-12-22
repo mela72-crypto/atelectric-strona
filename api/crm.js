@@ -93,6 +93,13 @@ function validate(type,v,creating){
 }
 function checkDb(response,message="Nie udało się zapisać danych. Sprawdź pola i spróbuj ponownie."){
   if(response.ok)return response.data;
+  if(response.data?.message==="crm_driver_required")throw new HttpError(409,"Przed START wskaż, czy prowadziłeś samochód. Odśwież aplikację.");
+  if(response.data?.message==="crm_mileage_required")throw new HttpError(409,"Kierowca musi zapisać START i STOP jazdy dla tego zlecenia. Otwórz ewidencję jazdy.");
+  if(response.data?.message==="crm_return_required")throw new HttpError(409,"Potwierdź przejazd powrotny przed zamknięciem zlecenia. Czas pracy jest zapisany.");
+  if(response.data?.message==="crm_return_mileage_required")throw new HttpError(409,"Kierowca musi zapisać START i STOP powrotu po zakończeniu czasu pracy.");
+  if(response.data?.message==="crm_return_reason")throw new HttpError(409,"Napisz, dlaczego na powrocie nie prowadziłeś samochodu.");
+  if(response.data?.message==="crm_return_choice")throw new HttpError(409,"Masz zapisany przejazd powrotny jako kierowca. Wybierz TAK.");
+  if(response.data?.message==="crm_drive_open")throw new HttpError(409,"Masz niezakończoną jazdę. Zapisz końcowy stan licznika w ewidencji jazdy.");
   if(response.data?.message==="crm_vehicle_required")throw new HttpError(409,"Przed START wskaż, czy jechałeś samochodem. Odśwież aplikację.");
   if(response.data?.message==="crm_hours_already_settled")throw new HttpError(409,"Te godziny są już rozliczone i nie można ich ponownie zatwierdzać ani odrzucać.");
   if(response.data?.message==="crm_equipment_required")throw new HttpError(409,"Zakończ kontrolę wyposażenia samochodu. Braki wymagają wyjaśnienia. Czas pracy pozostaje zapisany.");
@@ -468,7 +475,8 @@ module.exports=async function(req,res){
     }
     if(action==="team-complete"&&req.method==="POST"){
       if(who.role!=="worker")throw new HttpError(403,"Tylko pracownik zgłasza wykonanie przydziału.");
-      checkDb(await call(cfg,"/rest/v1/rpc/crm_complete_assignment",{method:"POST",token,body:{p_assignment:uuid(body.id),p_notes:string(body.notes||"",500)}}),"Najpierw zakończ i zapisz czas pracy z tego zlecenia.");
+      if(body.return_driver!=null&&typeof body.return_driver!=="boolean")throw new HttpError(400,"Wskaż, czy prowadziłeś na powrocie.");
+      checkDb(await call(cfg,"/rest/v1/rpc/crm_complete_with_mileage",{method:"POST",token,body:{p_assignment:uuid(body.id),p_notes:string(body.notes||"",500),p_return_driver:body.return_driver??null,p_return_note:string(body.return_note||"",500)}}),"Najpierw zakończ i zapisz czas pracy z tego zlecenia.");
       return res.status(200).json({ok:true});
     }
     if(action==="team-clock"&&req.method==="POST"){
@@ -476,7 +484,8 @@ module.exports=async function(req,res){
       const p_action=enumValue(body.clock,["start","pause","resume","stop"]),p_assignment=uuid(body.assignment_id);
       if(p_action==="start"){
         if(!["none","private","jumper","transporter","mercedes_lift"].includes(body.vehicle))throw new HttpError(409,"Przed START wskaż, czy jechałeś samochodem. Odśwież aplikację.");
-        checkDb(await call(cfg,"/rest/v1/rpc/crm_start_with_vehicle",{method:"POST",token,body:{p_assignment,p_vehicle:body.vehicle}}),"Nie udało się rozpocząć czasu pracy. Sprawdź przydział i odśwież panel.");
+        if(body.vehicle!=="none"&&typeof body.driver!=="boolean"||body.vehicle==="none"&&body.driver===true)throw new HttpError(409,"Wskaż, czy prowadziłeś samochód.");
+        checkDb(await call(cfg,"/rest/v1/rpc/crm_start_with_mileage",{method:"POST",token,body:{p_assignment,p_vehicle:body.vehicle,p_driver:body.vehicle==="none"?false:body.driver}}),"Nie udało się rozpocząć czasu pracy. Sprawdź przydział i odśwież panel.");
       }else checkDb(await call(cfg,"/rest/v1/rpc/crm_clock",{method:"POST",token,body:{p_action,p_assignment}}),"Nie można wykonać tej czynności. Sprawdź bieżący status i odśwież panel.");
       return res.status(200).json({ok:true});
     }
