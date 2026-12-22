@@ -43,7 +43,7 @@ test("Worker cannot read admin data, other costs or manage staff, but can clock"
  if(url.includes("/auth/v1/user"))return response({id:ID});
  if(url.includes("crm_admins"))return response([]);
  if(url.includes("crm_staff?select=id,user_id"))return response([{id:ID,user_id:ID,name:"Test worker",active:true}]);
- if(url.includes("/rpc/crm_clock"))return response(ID);
+ if(url.includes("/rpc/crm_clock")||url.includes("/rpc/crm_start_with_vehicle"))return response(ID);
  if(url.includes("crm_staff_rates"))return response([{staff_id:ID,rate_cents:2500},{staff_id:"other",rate_cents:99900}]);
  if(url.includes("crm_time_entries"))return response([{id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",staff_id:ID},{id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",staff_id:"other"}]);
  if(url.includes("crm_time_costs"))return response([{entry_id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",rate_cents:2500},{entry_id:"cccccccc-cccc-4ccc-8ccc-cccccccccccc",rate_cents:99900}]);
@@ -55,8 +55,9 @@ test("Worker cannot read admin data, other costs or manage staff, but can clock"
  r=await send(opts("POST","team-review",{id:ID,status:"approved"},{cookie}));assert.equal(r.code,403);
  r=await send(opts("POST","delete",{type:"jobs",id:ID},{cookie}));assert.equal(r.code,403);assert(!calls.some(x=>x.includes("crm_delete_record")));
  r=await send(opts("POST","team-staff",{values:{}},{cookie}));assert.equal(r.code,403);
- r=await send(opts("POST","team-clock",{clock:"start",assignment_id:ID},{cookie}));assert.equal(r.code,200);
- assert(calls.at(-1).includes("/rpc/crm_clock"));
+ r=await send(opts("POST","team-clock",{clock:"start",assignment_id:ID},{cookie}));assert.equal(r.code,409);
+ r=await send(opts("POST","team-clock",{clock:"start",assignment_id:ID,vehicle:"transporter"},{cookie}));assert.equal(r.code,200);
+ assert(calls.at(-1).includes("/rpc/crm_start_with_vehicle"));
 });
 test("Payment allocation cannot exceed the received amount",async()=>{
  enabled();mockFetch();

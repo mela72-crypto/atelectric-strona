@@ -41,7 +41,7 @@ function packing(missing){
  const selector=card(`<h2>Kontrola po zleceniu</h2><p class="eq-note">Najpierw STOP – czas pracy zostaje zapisany. Dopiero potem potwierdź rzeczywistą ilość sprzętu. Brak sprzętu blokuje zamknięcie zlecenia, nie licznik czasu.</p>${field('Zlecenie / dzień',`<select id="work-select">${data.work.length?data.work.map(x=>opt(workKey(x),date(x.work_date)+' · '+x.title+(x.city?' · '+x.city:''),selected)).join(''):opt('','Brak przydzielonych robót','')}</select>`)}`);
  if(!w){root.innerHTML=selector;return}
  const recorded=w.recorded_vehicles||[],actual=list.filter(c=>c.vehicle!=='none'),remaining=Object.keys(short).filter(v=>!list.some(c=>c.vehicle===v)),none=list.find(c=>c.vehicle==='none'),crew=w.crew||[];
- root.innerHTML=selector+card(`<div class="eq-row"><h3>${esc(w.title)}</h3><span class="eq-status ${blocked?'warn':'good'}">${blocked?'Kontrola wymagana':w.ready&&list.length?'Kontrola zakończona':'Nie ma obowiązkowej kontroli'}</span></div>${recorded.length?`<p class="muted">Pojazdy z ewidencji przejazdów: ${recorded.map(v=>esc(vehicles[v])).join(', ')}</p>`:''}${recorded.filter(v=>!actual.some(c=>c.vehicle===v)).map(v=>`<p class="eq-bad">Brak kontroli: ${esc(vehicles[v])}</p>`).join('')}`)+list.map(c=>checkCard(c,w)).join('')+
+ root.innerHTML=selector+card(`<div class="eq-row"><h3>${esc(w.title)}</h3><span class="eq-status ${blocked?'warn':'good'}">${blocked?'Kontrola wymagana':w.ready&&list.length?'Kontrola zakończona':'Nie ma obowiązkowej kontroli'}</span></div>${recorded.length?`<p class="muted">Zgłoszone samochody: ${recorded.map(v=>esc(vehicles[v])).join(', ')}</p>`:''}${recorded.filter(v=>!actual.some(c=>c.vehicle===v)).map(v=>`<p class="eq-bad">Brak kontroli: ${esc(vehicles[v])}</p>`).join('')}`)+list.map(c=>checkCard(c,w)).join('')+
  (remaining.length&&none?.status!=='pending'?card(`<h3>${admin()?'Wyznacz osobę odpowiedzialną':'Przejmij odpowiedzialność za auto'}</h3><form class="eq-form" data-form="claim">${field('Samochód',`<select name="vehicle" required>${opt('','Wybierz samochód','')}${remaining.map(v=>opt(v,vehicles[v], '')).join('')}</select>`)}${admin()?field('Odpowiedzialny pracownik',`<select name="staff_id" required>${opt('','Wybierz pracownika','')}${crew.map(p=>opt(p.id,p.name,'')).join('')}</select>`):''}<button class="primary" type="submit">${admin()?'Przypisz samochód':'Biorę odpowiedzialność'}</button></form>`):'')+
  (!none&&!actual.length&&!recorded.length?card(`<h3>Bez samochodu firmowego?</h3><form class="eq-form" data-form="none">${field('Uzasadnienie', '<textarea name="notes" maxlength="500" required placeholder="np. dojazd własnym autem, bez firmowego wyposażenia"></textarea>')}<button type="submit">${admin()?'Zatwierdź brak auta':'Zgłoś do zatwierdzenia'}</button></form>`):'')
 }
@@ -49,7 +49,10 @@ function checkCard(c,w){
  const canSubmit=!admin()&&c.responsible_staff_id===data.staff_id&&['pending','missing'].includes(c.status)&&c.vehicle!=='none',stopped=w.crew.some(p=>p.id===data.staff_id&&p.stopped);
  const items=c.items||[];
  let inner=`<div class="eq-row"><h3>${esc(vehicles[c.vehicle])}</h3>${badge(c.status)}</div><p>Odpowiedzialny: <strong>${esc(c.responsible_name||'Administrator')}</strong></p>${c.checked_at?`<small>Sprawdzono: ${esc(moment(c.checked_at))}</small>`:''}${c.notes?`<p class="${c.status==='missing'?'eq-bad':''}">${esc(c.notes)}</p>`:''}`;
- if(canSubmit&&stopped){
+ if(c.vehicle!=='none'&&!items.length&&['pending','missing'].includes(c.status)){
+  inner+='<p class="eq-warn">Brak wyposażenia w ewidencji tego auta. Administrator musi uzupełnić listę; nie można jeszcze zamknąć kontroli.</p>';
+  if(canSubmit)inner+=button('Pobierz uzupełnioną listę','reload-items',c.id,'primary');
+ }else if(canSubmit&&stopped){
   inner+=`<form class="eq-form" data-form="submit" data-check="${esc(c.id)}"><p class="muted">Zaznacz każdą pozycję osobno. Przy braku wpisz faktyczną ilość (również 0).</p>${items.map(i=>`<div class="eq-check-item"><div><strong>${esc(i.name)}</strong><small>Powinno wrócić: ${i.expected} szt.</small></div><div class="eq-row">${field('Zapakowano szt.',`<input type="number" name="returned-${esc(i.id)}" min="0" max="${i.expected}" required step="1" inputmode="numeric" value="">`)}${button('✓ Komplet','check-full',i.id)}</div></div>`).join('')}${field('Uwagi / wyjaśnienie braków','<textarea name="notes" maxlength="500" placeholder="Wymagane, jeśli czegoś brakuje."></textarea>')}<button class="primary" type="submit">Zapisz kontrolę pakowania</button></form>`;
  }else{
   if(canSubmit&&!stopped)inner+='<p class="eq-warn">Najpierw zatrzymaj i zapisz czas pracy (STOP).</p>';
@@ -69,14 +72,15 @@ function history(missing){
 async function change(operation,values){if(busy)return;busy=true;root.querySelectorAll('button').forEach(b=>b.disabled=true);status('Zapisywanie…');try{await api('equipment-change',{operation,values});editItem=null;await load('Zapisano.')}catch(e){status(e.message,true)}finally{busy=false;root.querySelectorAll('button').forEach(b=>b.disabled=false)}}
 $('#eq-nav').addEventListener('click',e=>{const b=e.target.closest('button[data-tab]');if(!b||busy)return;tab=b.dataset.tab;editItem=null;render()});
 root.addEventListener('change',e=>{if(e.target.id==='work-select'){selected=e.target.value;render()}});
-root.addEventListener('input',e=>{const input=e.target.closest('input[name^="returned-"]');if(!input)return;const row=input.closest('.eq-check-item'),valid=input.value!==''&&input.validity.valid;row.dataset.checked=valid;row.dataset.missing=valid&&Number(input.value)<Number(input.max)});
+root.addEventListener('input',e=>{const input=e.target.closest('input[name^="returned-"]');if(!input)return;const row=input.closest('.eq-check-item'),valid=input.value!==''&&input.validity.valid;row.dataset.checked=valid;row.dataset.missing=valid&&Number(input.value)<Number(input.max);const b=row.querySelector('button[data-act="check-full"]');if(b)b.setAttribute('aria-pressed',String(valid&&Number(input.value)===Number(input.max)))});
 root.addEventListener('click',async e=>{const b=e.target.closest('button[data-act]');if(!b||busy)return;const {act,id}=b.dataset;
  if(act==='vehicle'){vehicle=id;editItem=null;render()}
  if(act==='item-edit'){editItem=id;render();root.querySelector('[data-form="item"] input')?.focus()}
  if(act==='item-cancel'){editItem=null;render()}
  if(act==='item-archive'&&confirm('Przenieść tę pozycję do archiwum? Wcześniejsze kontrole pozostaną bez zmian.'))await change('item-archive',{vehicle,id})
  if(act==='go-packing'){tab='packing';const c=data.checks.find(c=>c.status==='missing');if(c)selected=c.job_id+'|'+c.work_date;render()}
- if(act==='check-full'){const input=b.closest('.eq-check-item').querySelector('input');input.value=input.max;input.dispatchEvent(new Event('input',{bubbles:true}))}
+ if(act==='reload-items'){const c=data.checks.find(c=>c.id===id);if(c)await change('claim',{...context(c),vehicle:c.vehicle})}
+ if(act==='check-full'){const input=b.closest('.eq-check-item').querySelector('input');input.value=input.value===input.max?'':input.max;input.dispatchEvent(new Event('input',{bubbles:true}))}
  if(act==='reject-exemption'){const c=data.checks.find(c=>c.id===id),notes=b.closest('form').querySelector('[name="notes"]').value.trim();if(!notes){status('Wpisz uzasadnienie odrzucenia.',true);return}await change('reject-exemption',{...context(c),vehicle:c.vehicle,notes})}
 });
 root.addEventListener('submit',async e=>{const f=e.target.closest('form[data-form]');if(!f)return;e.preventDefault();if(busy)return;const values=Object.fromEntries(new FormData(f)),w=work(),c=data.checks.find(c=>c.id===f.dataset.check);

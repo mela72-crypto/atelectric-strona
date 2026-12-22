@@ -93,6 +93,7 @@ function validate(type,v,creating){
 }
 function checkDb(response,message="Nie udało się zapisać danych. Sprawdź pola i spróbuj ponownie."){
   if(response.ok)return response.data;
+  if(response.data?.message==="crm_vehicle_required")throw new HttpError(409,"Przed START wskaż, czy jechałeś samochodem. Odśwież aplikację.");
   if(response.data?.message==="crm_hours_already_settled")throw new HttpError(409,"Te godziny są już rozliczone i nie można ich ponownie zatwierdzać ani odrzucać.");
   if(response.data?.message==="crm_equipment_required")throw new HttpError(409,"Zakończ kontrolę wyposażenia samochodu. Braki wymagają wyjaśnienia. Czas pracy pozostaje zapisany.");
   if(response.data?.message==="crm_photos_required")throw new HttpError(409,"Brakuje dokumentacji zdjęciowej: minimum 2 zdjęcia przed, 2 w trakcie i 2 po realizacji. Otwórz dokumentację zlecenia.");
@@ -224,7 +225,7 @@ module.exports=async function(req,res){
         }
       }
       const result=await call(cfg,"/rest/v1/rpc/crm_equipment_change",{method:"POST",token,body:{p_action,p_values}});
-      const errors={"vehicle inventory empty":"Administrator musi najpierw uzupełnić wyposażenie tego samochodu.","already assigned":"Ktoś już odpowiada za ten samochód. Odśwież listę.","finish time first":"Najpierw naciśnij STOP i zapisz rzeczywisty czas pracy. Potem sprawdź sprzęt.","complete every item":"Sprawdź wszystkie pozycje i podaj rzeczywistą ilość.","describe shortage":"Opisz, czego brakuje lub co się stało.","company vehicle present":"Zapisano użycie samochodu firmowego. Kontrola jest wymagana.","pending no-car request":"Administrator musi najpierw rozpatrzyć zgłoszenie braku auta.","select assigned worker":"Wybierz pracownika przydzielonego do roboty.","provide notes":"Wpisz uzasadnienie."};
+      const errors={"vehicle inventory empty":"Administrator musi najpierw uzupełnić wyposażenie tego samochodu.","already assigned":"Ktoś już odpowiada za ten samochód. Odśwież listę.","crew still working":"Ktoś z ekipy nadal pracuje przy tym samochodzie. Zapisz kontrolę, gdy wszyscy zakończą czas pracy.", "finish time first":"Najpierw naciśnij STOP i zapisz rzeczywisty czas pracy. Potem sprawdź sprzęt.","complete every item":"Sprawdź wszystkie pozycje i podaj rzeczywistą ilość.","describe shortage":"Opisz, czego brakuje lub co się stało.","company vehicle present":"Zapisano użycie samochodu firmowego. Kontrola jest wymagana.","pending no-car request":"Administrator musi najpierw rozpatrzyć zgłoszenie braku auta.","select assigned worker":"Wybierz pracownika przydzielonego do roboty.","provide notes":"Wpisz uzasadnienie."};
       if(!result.ok&&errors[result.data?.message])throw new HttpError(409,errors[result.data.message]);
       checkDb(result,"Nie udało się zapisać wyposażenia. Odśwież i spróbuj ponownie.");
       return res.status(200).json({ok:true});
@@ -473,7 +474,11 @@ module.exports=async function(req,res){
     if(action==="team-clock"&&req.method==="POST"){
       if(who.role!=="worker")throw new HttpError(403,"Zaloguj się na konto pracownika.");
       const p_action=enumValue(body.clock,["start","pause","resume","stop"]),p_assignment=uuid(body.assignment_id);
-      checkDb(await call(cfg,"/rest/v1/rpc/crm_clock",{method:"POST",token,body:{p_action,p_assignment}}),"Nie można wykonać tej czynności. Sprawdź bieżący status i odśwież panel.");return res.status(200).json({ok:true});
+      if(p_action==="start"){
+        if(!["none","private","jumper","transporter","mercedes_lift"].includes(body.vehicle))throw new HttpError(409,"Przed START wskaż, czy jechałeś samochodem. Odśwież aplikację.");
+        checkDb(await call(cfg,"/rest/v1/rpc/crm_start_with_vehicle",{method:"POST",token,body:{p_assignment,p_vehicle:body.vehicle}}),"Nie udało się rozpocząć czasu pracy. Sprawdź przydział i odśwież panel.");
+      }else checkDb(await call(cfg,"/rest/v1/rpc/crm_clock",{method:"POST",token,body:{p_action,p_assignment}}),"Nie można wykonać tej czynności. Sprawdź bieżący status i odśwież panel.");
+      return res.status(200).json({ok:true});
     }
     if(who.role!=="admin")throw new HttpError(403,"Tylko administrator ma dostęp do tej funkcji.");
     if(action==="ops-close-offer"&&req.method==="POST"){
