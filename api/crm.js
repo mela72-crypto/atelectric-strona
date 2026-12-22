@@ -93,6 +93,7 @@ function validate(type,v,creating){
 }
 function checkDb(response,message="Nie udało się zapisać danych. Sprawdź pola i spróbuj ponownie."){
   if(response.ok)return response.data;
+  if(response.data?.message==="crm_equipment_required")throw new HttpError(409,"Zakończ kontrolę wyposażenia samochodu. Braki wymagają wyjaśnienia. Czas pracy pozostaje zapisany.");
   if(response.data?.message==="crm_photos_required")throw new HttpError(409,"Brakuje dokumentacji zdjęciowej: minimum 2 zdjęcia przed, 2 w trakcie i 2 po realizacji. Otwórz dokumentację zlecenia.");
   if(response.data?.message==="crm_photos_present")throw new HttpError(409,"Zlecenie ma dokumentację zdjęciową. Zamiast usuwać, anuluj zlecenie.");
   if(response.status===401)throw new HttpError(401,"Sesja wygasła.");
@@ -178,6 +179,42 @@ module.exports=async function(req,res){
       if(action==="mobile-logout"||refreshFrom(req))clearMobileSession(res);else res.setHeader("Set-Cookie",cookie("",0));return res.status(200).json({ok:true});
     }
     const token=tokenFrom(req);const who=await identity(cfg,token);
+
+    if(action==="equipment-state"&&req.method==="GET"){
+      const result=checkDb(await call(cfg,"/rest/v1/rpc/crm_equipment_state",{method:"POST",token,body:{}}),"Nie udało się odczytać wyposażenia.");
+      if(result?.role!==who.role)throw new HttpError(403,"Brak uprawnień.");
+      return res.status(200).json(result);
+    }
+    if(action==="equipment-change"&&req.method==="POST"){
+      const p_action=enumValue(body.operation,["item-save","item-archive","claim","submit","resolve","reject-exemption"]);
+      if((p_action.startsWith("item-")||["resolve","reject-exemption"].includes(p_action))&&who.role!=="admin")throw new HttpError(403,"Tylko administrator.");
+      const v=body.values;
+      if(!v||typeof v!=="object"||Array.isArray(v))throw new HttpError(400,"Nieprawidłowe dane.");
+      const p_values={vehicle:enumValue(v.vehicle,["jumper","transporter","mercedes_lift","none"]),notes:string(v.notes||"",500)};
+      if(p_action.startsWith("item-")){
+        if(p_values.vehicle==="none")throw new HttpError(400,"Wybierz samochód.");
+        if(v.id)p_values.id=uuid(v.id);
+        if(p_action==="item-save"){
+          p_values.name=string(v.name,120,true);p_values.quantity=v.quantity;
+          if(!Number.isInteger(v.quantity)||v.quantity<1||v.quantity>999)throw new HttpError(400,"Wpisz ilość 1–999.");
+        }else if(!p_values.id)throw new HttpError(400,"Wybierz narzędzie.");
+      }else{
+        p_values.job_id=uuid(v.job_id);p_values.work_date=validDate(v.work_date,true);
+        if(v.staff_id&&who.role==="admin")p_values.staff_id=uuid(v.staff_id);
+        if(p_action==="submit"){
+          if(!Array.isArray(v.items)||v.items.length<1||v.items.length>120)throw new HttpError(400,"Sprawdź każdą pozycję listy.");
+          p_values.items=v.items.map(x=>{
+            if(!x||!Number.isInteger(x.returned)||x.returned<0||x.returned>999)throw new HttpError(400,"Uzupełnij ilość każdego narzędzia.");
+            return {id:uuid(x.id),returned:x.returned};
+          });
+        }
+      }
+      const result=await call(cfg,"/rest/v1/rpc/crm_equipment_change",{method:"POST",token,body:{p_action,p_values}});
+      const errors={"vehicle inventory empty":"Administrator musi najpierw uzupełnić wyposażenie tego samochodu.","already assigned":"Ktoś już odpowiada za ten samochód. Odśwież listę.","finish time first":"Najpierw naciśnij STOP i zapisz rzeczywisty czas pracy. Potem sprawdź sprzęt.","complete every item":"Sprawdź wszystkie pozycje i podaj rzeczywistą ilość.","describe shortage":"Opisz, czego brakuje lub co się stało.","company vehicle present":"Zapisano użycie samochodu firmowego. Kontrola jest wymagana.","pending no-car request":"Administrator musi najpierw rozpatrzyć zgłoszenie braku auta.","select assigned worker":"Wybierz pracownika przydzielonego do roboty.","provide notes":"Wpisz uzasadnienie."};
+      if(!result.ok&&errors[result.data?.message])throw new HttpError(409,errors[result.data.message]);
+      checkDb(result,"Nie udało się zapisać wyposażenia. Odśwież i spróbuj ponownie.");
+      return res.status(200).json({ok:true});
+    }
 
     if(["staff-settlements","staff-settlements-v2"].includes(action)&&req.method==="GET"){
       const legacy=action==="staff-settlements";

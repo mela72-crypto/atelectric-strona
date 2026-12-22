@@ -30,3 +30,20 @@ test('foreground inbox is worker-only and reads only own responses',async()=>{
 });
 
 test('external contractor is a distinct position without administrator privilege',async()=>{const calls=mock(true);const values={name:'Zewnętrzny test',position:'contractor',phone:'',email:'',active:true,rate_cents:null};const r=await request('team-staff',{values},access);assert.equal(r.code,200);const payload=JSON.parse(calls.find(c=>c.url.includes('crm_save_staff_profile')).body);assert.equal(payload.p_position,'contractor');assert.equal(payload.p_rate,null);assert.equal(payload.p_user,null);mock(false);assert.equal((await request('team-staff',{values},access)).code,403);});
+
+test('equipment list uses authenticated RPC; worker cannot edit inventory or excuse missing tool',async()=>{
+ const calls=[];let admin=false;
+ global.fetch=async(url,o)=>{calls.push({url,body:o.body,headers:o.headers});if(url.includes('/auth/v1/user'))return response({id:ID});if(url.includes('crm_admins'))return response(admin?[{user_id:ID}]:[]);if(url.includes('crm_staff?select=id,user_id'))return response([{id:ID,user_id:ID,name:'Worker',active:true}]);if(url.includes('crm_equipment_state'))return response({role:admin?'admin':'worker',inventory:[],work:[],checks:[],events:[]});if(url.includes('crm_equipment_change'))return response(true);if(url.includes('crm_complete_assignment'))return response({message:'crm_equipment_required'},400);if(url.includes('crm_clock'))return response(ID);return response([])};
+ const v={vehicle:'jumper',job_id:ID,work_date:'2026-12-22',items:[{id:ID,returned:0}],notes:'Brak wiertarki'};
+ assert.equal((await request('equipment-state',undefined,access)).code,200);
+ assert.equal((await request('equipment-change',{operation:'item-save',values:{vehicle:'jumper',name:'Wiertarka',quantity:1}},access)).code,403);
+ assert.equal((await request('equipment-change',{operation:'resolve',values:v},access)).code,403);
+ assert.equal((await request('equipment-change',{operation:'submit',values:{...v,items:[{id:ID,returned:-1}]}},access)).code,400);
+ assert.equal((await request('equipment-change',{operation:'submit',values:v},access)).code,200);
+ assert.equal(JSON.parse(calls.at(-1).body).p_values.items[0].returned,0);
+ assert.equal((await request('team-complete',{id:ID,notes:''},access)).code,409);
+ assert.equal((await request('team-clock',{clock:'stop',assignment_id:ID},access)).code,200);
+ admin=true;
+ assert.equal((await request('equipment-change',{operation:'item-save',values:{vehicle:'jumper',name:'Wiertarka',quantity:2}},access)).code,200);
+ assert.equal((await request('equipment-change',{operation:'resolve',values:v},access)).code,200);
+});

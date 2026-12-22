@@ -1,0 +1,25 @@
+body.equipment{background:#11151e;color:#f3f5f7;min-height:100vh;padding:0;max-width:none;--eq-accent:#ffd43c;--eq-green:#69d5a5;--eq-red:#ff8c99}
+body.equipment.worker{--eq-accent:#55d5a4}
+.eq-header{position:sticky;top:0;z-index:5;display:flex;align-items:center;gap:12px;padding:12px max(16px,env(safe-area-inset-left));background:#151923;border-bottom:1px solid #303541}
+.eq-header strong,.eq-header small{display:block}.eq-header small{color:#a7adba;font-size:12px;margin-top:3px}
+.eq-header #back{margin-left:auto;text-decoration:none;color:#f3f5f7;white-space:nowrap;padding:9px 13px;border-radius:10px;background:#282f3a}
+.eq-logo{width:43px;height:43px;border-radius:11px;background:var(--eq-accent);display:grid;place-items:center;color:#11151e;font-size:24px}
+.eq-main{max-width:920px;margin:auto;padding:21px 16px 48px;display:grid;gap:16px}.eq-title h1{font-size:clamp(26px,5.4vw,36px);margin:0 0 6px}.eq-title p{margin:0;font-size:13px}
+#eq-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px;position:static;background:none;padding:0;border:none}#eq-nav[hidden]{display:none}
+.equipment button,.equipment .action{white-space:normal;min-height:42px}
+.equipment button{font:inherit;font-weight:650;border:1px solid #3c4351;border-radius:10px;padding:10px 12px;color:#f5f5f7;background:#272e39;cursor:pointer}
+.equipment button.primary{background:var(--eq-accent);color:#15211d;border-color:var(--eq-accent)}
+.equipment button:disabled{opacity:.55;cursor:not-allowed}
+#eq-nav button{font-size:14px;padding:10px 5px}#eq-nav button.active{border-color:var(--eq-accent);color:var(--eq-accent);background:#262a2d}
+.eq-stack{display:grid;gap:14px}.equipment .eq-card{background:#191e28;border:1px solid #333a47;border-radius:16px;padding:16px;display:grid;gap:11px;box-shadow:none}
+.eq-card h2,.eq-card h3,.eq-card p{margin:0}.eq-card h2{font-size:20px}.eq-card h3{font-size:17px}
+.eq-row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.eq-card small,.muted{color:#aab1be}.eq-status{font-size:13px;font-weight:750;border:1px solid #515968;border-radius:999px;padding:6px 10px;display:inline-block}
+.eq-status.good,.eq-good{color:var(--eq-green)}.eq-status.bad,.eq-bad{color:var(--eq-red);border-color:#945762}.eq-status.warn,.eq-warn{color:#ffd43c}.eq-card.bad{border-color:#a45a66;background:#271c23}
+.eq-form{display:grid;gap:10px}.eq-field{display:grid;gap:6px;font-size:14px}.eq-field span{color:#aab1be;font-weight:600}.eq-field input,.eq-field select,.eq-field textarea{width:100%;box-sizing:border-box;font:inherit;background:#101620;color:#f4f6f7;border:1px solid #414a59;padding:12px;border-radius:10px;min-height:44px}.eq-field textarea{min-height:72px;resize:vertical}
+.eq-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 0;border-top:1px solid #333a47}.eq-item strong{display:block;overflow-wrap:anywhere}.eq-item small{display:block;font-size:12px;margin-top:3px}.eq-actions{display:flex;gap:8px;flex-wrap:wrap}.eq-actions button{flex:1}
+.eq-check-item{display:grid;gap:10px;border-top:1px solid #333a47;padding:12px 0}.eq-check-item .eq-field{max-width:155px}.eq-check-item .eq-row{align-items:flex-end}.eq-check-item button{min-width:120px}.eq-check-item[data-checked=true]{border-left:3px solid var(--eq-green);padding-left:12px}.eq-check-item[data-missing=true]{border-left:3px solid var(--eq-red);padding-left:12px}
+.eq-vehicle-tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}.eq-vehicle-tabs button{font-size:13px;padding:8px 3px}.eq-vehicle-tabs button.active{border-color:var(--eq-accent);color:var(--eq-accent)}
+.eq-note{border-left:3px solid var(--eq-accent);padding-left:10px;color:#cdd3dc;font-size:14px}.eq-danger{color:#ffb5bc!important;border-color:#79525b!important}
+.eq-details{padding:10px 0;border-top:1px solid #383e4a}.eq-details summary{cursor:pointer}
+@media(min-width:700px){.eq-main{padding:25px 24px 48px}.eq-card{padding:20px!important}.eq-check-item{grid-template-columns:minmax(0,1fr) auto;align-items:center}.eq-check-item .eq-row{justify-content:flex-end}.eq-check-item .eq-field{max-width:130px}}
