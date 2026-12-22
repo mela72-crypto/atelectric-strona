@@ -28,3 +28,5 @@ jobs:
 
       - run: node .github/crm/tests/protocols-ui.cjs
       - run: IOS_TEST=1 node .github/crm/tests/protocols-ui.cjs
+      - run: node .github/crm/tests/hour-settlements-ui.cjs
+      - run: IOS_TEST=1 node .github/crm/tests/hour-settlements-ui.cjs

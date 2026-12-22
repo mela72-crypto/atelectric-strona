@@ -50,7 +50,7 @@ test("Worker cannot read admin data, other costs or manage staff, but can clock"
  return response([]);
  };
  let r=await send(opts("POST","login",{email:"worker@example.com",password:"secret"}));assert.equal(r.body.role,"worker");
- r=await send(opts("GET","team-data",{},{cookie}));assert.equal(r.code,200);assert.deepEqual(Object.keys(r.body.data),["staff","assignments","entries","completions","rates","costs"]);assert.deepEqual(r.body.data.rates,[{staff_id:ID,rate_cents:2500}]);assert.deepEqual(r.body.data.costs,[{entry_id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",rate_cents:2500}]);assert.equal(r.body.data.entries.length,1);assert(!calls.some(x=>/crm_jobs|crm_clients|crm_payments/.test(x)));
+ r=await send(opts("GET","team-data",{},{cookie}));assert.equal(r.code,200);assert.deepEqual(Object.keys(r.body.data),["staff","assignments","entries","completions","rates","costs","hour_receipts"]);assert.deepEqual(r.body.data.rates,[{staff_id:ID,rate_cents:2500}]);assert.deepEqual(r.body.data.costs,[{entry_id:"bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb",rate_cents:2500}]);assert.equal(r.body.data.entries.length,1);assert(!calls.some(x=>/crm_jobs|crm_clients|crm_payments/.test(x)));
  r=await send(opts("GET","data",{},{cookie}));assert.equal(r.code,403);
  r=await send(opts("POST","team-review",{id:ID,status:"approved"},{cookie}));assert.equal(r.code,403);
  r=await send(opts("POST","delete",{type:"jobs",id:ID},{cookie}));assert.equal(r.code,403);assert(!calls.some(x=>x.includes("crm_delete_record")));

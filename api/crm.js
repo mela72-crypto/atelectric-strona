@@ -93,6 +93,7 @@ function validate(type,v,creating){
 }
 function checkDb(response,message="Nie udało się zapisać danych. Sprawdź pola i spróbuj ponownie."){
   if(response.ok)return response.data;
+  if(response.data?.message==="crm_hours_already_settled")throw new HttpError(409,"Te godziny są już rozliczone i nie można ich ponownie zatwierdzać ani odrzucać.");
   if(response.data?.message==="crm_equipment_required")throw new HttpError(409,"Zakończ kontrolę wyposażenia samochodu. Braki wymagają wyjaśnienia. Czas pracy pozostaje zapisany.");
   if(response.data?.message==="crm_photos_required")throw new HttpError(409,"Brakuje dokumentacji zdjęciowej: minimum 2 zdjęcia przed, 2 w trakcie i 2 po realizacji. Otwórz dokumentację zlecenia.");
   if(response.data?.message==="crm_photos_present")throw new HttpError(409,"Zlecenie ma dokumentację zdjęciową. Zamiast usuwać, anuluj zlecenie.");
@@ -345,6 +346,7 @@ module.exports=async function(req,res){
       const costBatches=[];for(let i=0;i<entryIds.length;i+=75)costBatches.push(entryIds.slice(i,i+75));
       const ownEntries=new Set(entryIds);
       data.costs=(await Promise.all(costBatches.map(ids=>call(cfg,"/rest/v1/crm_time_costs?select=entry_id,rate_cents&entry_id=in.("+ids.join(",")+")",{token}).then(r=>checkDb(r,"Nie udało się pobrać stawek zapisanych przy pracy."))))).flat().filter(c=>ownEntries.has(c.entry_id));
+      data.hour_receipts=checkDb(await call(cfg,"/rest/v1/crm_hour_settlements?select=id,staff_id,created_at,seconds,amount_cents,entry_count&order=created_at.desc,id.desc&limit=100"+(who.role==="worker"?"&staff_id=eq."+who.staff_id:""),{token}),"Nie udało się pobrać historii rozliczonych godzin.").filter(r=>who.role==="admin"||r.staff_id===who.staff_id);
       if(who.role==="admin")data.invites=checkDb(await call(cfg,"/rest/v1/rpc/crm_staff_invite_status",{method:"POST",token,body:{}}),"Nie udało się pobrać statusu zaproszeń.");
 
       if(action==="mobile-data"){
@@ -502,6 +504,17 @@ module.exports=async function(req,res){
       const values={job_id,staff_id,title:job[0].title,location:string(v.location,300,true),contact_phone:string(v.contact_phone||"",60),work_details:string(v.work_details,3000),work_date:validDate(v.work_date,true),start_time,status:enumValue(v.status,["planned","cancelled"])};
       if(body.id){const existing=checkDb(await call(cfg,"/rest/v1/crm_time_entries?select=id&assignment_id=eq."+uuid(body.id)+"&limit=1",{token}));if(existing.length)throw new HttpError(400,"Nie można zmienić terminu z zarejestrowanym czasem pracy.");}
       const result=checkDb(await call(cfg,"/rest/v1/crm_assignments"+(body.id?"?id=eq."+uuid(body.id):""),{method:body.id?"PATCH":"POST",token,body:values,prefer:"return=representation"}));if(!Array.isArray(result)||result.length!==1)throw new HttpError(404,"Nie znaleziono terminu.");return res.status(200).json({ok:true});
+    }
+    if(action==="team-settle-hours"&&req.method==="POST"){
+      if(body.confirmed!==true||!Array.isArray(body.entries)||body.entries.length<1||body.entries.length>100)throw new HttpError(400,"Zaznacz od 1 do 100 godzin i potwierdź faktyczną wypłatę.");
+      const p_entries=body.entries.map(uuid),p_expected_cents=cents(body.amount_cents);
+      if(new Set(p_entries).size!==p_entries.length)throw new HttpError(400,"Powtórzony wpis.");
+      const r=await call(cfg,"/rest/v1/rpc/crm_settle_hours",{method:"POST",token,body:{p_entries,p_expected_cents}});
+      const errors={crm_hours_invalid:"Nie znaleziono wszystkich wybranych godzin. Odśwież panel.",crm_hours_unavailable:"Wpis jest już rozliczony, odrzucony lub jeszcze trwa. Odśwież panel.",crm_hours_one_worker:"Rozliczaj jednego pracownika naraz.",crm_hours_no_rate:"Brak stawki godzinowej. Użyj rozliczeń indywidualnych.",crm_hours_amount_changed:"Kwota uległa zmianie. Odśwież panel i zweryfikuj wypłatę."};
+      if(!r.ok&&errors[r.data?.message])throw new HttpError(409,errors[r.data.message]);
+      const receipt=checkDb(r,"Nie udało się rozliczyć godzin.");
+      if(!receipt?.id||Number(receipt.amount_cents)!==p_expected_cents)throw new HttpError(503,"Nie potwierdzono zapisu. Odśwież historię przed ponowieniem.");
+      return res.status(200).json({ok:true,receipt});
     }
     if(action==="team-review"&&req.method==="POST"){
       const id=uuid(body.id),review_status=enumValue(body.status,["approved","rejected","pending"]);const review_note=string(body.note||"",1000);
