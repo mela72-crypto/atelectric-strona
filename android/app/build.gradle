@@ -9,8 +9,22 @@ android {
         applicationId 'pl.atelectric.pracownicy'
         minSdk 26
         targetSdk 35
-        versionCode 2
-        versionName '1.1-photo-test'
+        versionCode Integer.parseInt(System.getenv('AT_VERSION_CODE') ?: '3')
+        versionName System.getenv('AT_VERSION_NAME') ?: '1.2'
+    }
+    signingConfigs {
+        release {
+            if (System.getenv('AT_SIGNING_KEYSTORE')) {
+                storeFile file(System.getenv('AT_SIGNING_KEYSTORE'))
+                storePassword System.getenv('AT_SIGNING_PASSWORD')
+                keyAlias 'at-electric'
+                keyPassword System.getenv('AT_SIGNING_PASSWORD')
+                storeType 'PKCS12'
+            }
+        }
+    }
+    buildTypes {
+        release { signingConfig signingConfigs.release }
     }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
@@ -19,3 +33,4 @@ dependencies {
     implementation 'com.google.firebase:firebase-messaging'
     implementation 'androidx.webkit:webkit:1.12.1'
 }
+

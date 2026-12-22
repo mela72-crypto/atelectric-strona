@@ -29,6 +29,7 @@ jobs:
           path: AT-ELECTRIC-Administrator-test.apk
           if-no-files-found: error
       - name: Publish direct test download
+        if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}

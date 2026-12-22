@@ -1,0 +1,112 @@
+name: Build signed Android release (draft)
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: Increasing Android version code (>= 3)
+        required: true
+        type: string
+      version_name:
+        description: Version shown to users
+        required: true
+        type: string
+  push:
+    branches: [crm-panel-v1]
+    paths: ['android-release/request.json']
+permissions:
+  contents: read
+concurrency:
+  group: android-signed-release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version_code: ${{ steps.version.outputs.code }}
+      version_name: ${{ steps.version.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Validate release version
+        id: version
+        env:
+          INPUT_CODE: ${{ inputs.version_code }}
+          INPUT_NAME: ${{ inputs.version_name }}
+        run: |
+          set -euo pipefail
+          code="${INPUT_CODE:-$(jq -er '.versionCode' android-release/request.json)}"
+          name="${INPUT_NAME:-$(jq -er '.versionName' android-release/request.json)}"
+          if ! [[ "$code" =~ ^[1-9][0-9]{0,8}$ ]] || (( code < 3 )); then echo "Invalid versionCode"; exit 1; fi
+          [[ "$name" =~ ^[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          printf 'code=%s\nname=%s\n' "$code" "$name" >> "$GITHUB_OUTPUT"
+      - name: Build signed employee APK
+        env:
+          KEYSTORE_B64: ${{ secrets.AT_ANDROID_WORKER_KEYSTORE }}
+          AT_SIGNING_PASSWORD: ${{ secrets.AT_ANDROID_WORKER_PASSWORD }}
+          AT_VERSION_CODE: ${{ steps.version.outputs.code }}
+          AT_VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          [[ -n "$KEYSTORE_B64" && -n "$AT_SIGNING_PASSWORD" ]] || { echo 'Missing worker signing secrets'; exit 1; }
+          umask 077
+          export AT_SIGNING_KEYSTORE="$RUNNER_TEMP/worker-signing.p12"
+          trap 'rm -f "$AT_SIGNING_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$AT_SIGNING_KEYSTORE"
+          unset KEYSTORE_B64
+          (cd android && gradle --no-daemon :app:assembleRelease)
+          mkdir -p signed
+          cp android/app/build/outputs/apk/release/app-release.apk signed/AT-ELECTRIC-Pracownicy.apk
+      - name: Build signed administrator APK
+        env:
+          KEYSTORE_B64: ${{ secrets.AT_ANDROID_ADMIN_KEYSTORE }}
+          AT_SIGNING_PASSWORD: ${{ secrets.AT_ANDROID_ADMIN_PASSWORD }}
+          AT_VERSION_CODE: ${{ steps.version.outputs.code }}
+          AT_VERSION_NAME: ${{ steps.version.outputs.name }}
+        run: |
+          set -euo pipefail
+          [[ -n "$KEYSTORE_B64" && -n "$AT_SIGNING_PASSWORD" ]] || { echo 'Missing admin signing secrets'; exit 1; }
+          umask 077
+          export AT_SIGNING_KEYSTORE="$RUNNER_TEMP/admin-signing.p12"
+          trap 'rm -f "$AT_SIGNING_KEYSTORE"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$AT_SIGNING_KEYSTORE"
+          unset KEYSTORE_B64
+          (cd android-admin && gradle --no-daemon :app:assembleRelease)
+          mkdir -p signed
+          cp android-admin/app/build/outputs/apk/release/app-release.apk signed/AT-ELECTRIC-Administrator.apk
+      - name: Verify both APK signatures and generate checksums
+        run: |
+          set -euo pipefail
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -x "$apksigner"
+          for apk in signed/*.apk; do "$apksigner" verify --verbose --print-certs "$apk"; done
+          (cd signed && sha256sum *.apk > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-android-${{ steps.version.outputs.code }}
+          path: signed/*
+          if-no-files-found: error
+  draft:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: signed-android-${{ needs.build.outputs.version_code }}
+          path: signed
+      - name: Create unpublished release for verification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CODE: ${{ needs.build.outputs.version_code }}
+          NAME: ${{ needs.build.outputs.version_name }}
+        run: |
+          set -euo pipefail
+          gh release create "android-release-$CODE" signed/* --target "$GITHUB_SHA" --draft --title "A.T.-ELECTRIC Android $NAME" --notes "Podpisane instalatory. Szkic: sprawdź oba APK na telefonie przed publikacją. Nie aktualizuj manifestu wersji do czasu akceptacji."

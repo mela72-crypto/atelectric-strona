@@ -178,6 +178,7 @@ public final class WorkerActivity extends Activity {
         try {
             JSONObject data=new JSONObject();data.put("id",id);data.put("permission",permission());
             data.put("optedOut",prefs.getBoolean("optedOut",false));
+            try { android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0); data.put("appVersionCode",Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode); data.put("appVersionName",info.versionName); } catch(Exception ignored) {}
             if(token!=null){data.put("token",token);data.put("installation",installation());}
             if(error!=null)data.put("error",error);
             target.postMessage(data.toString());
@@ -221,3 +222,4 @@ public final class WorkerActivity extends Activity {
         }
     }
 }
+
