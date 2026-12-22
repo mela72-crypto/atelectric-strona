@@ -124,6 +124,19 @@ async function storagePhoto(cfg,token,job,stage,file,bytes){
   catch{throw new HttpError(503,"Nie można połączyć się z magazynem zdjęć. Spróbuj ponownie.");}
 }
 
+const protocolAI=require('../lib/protocol-engine.cjs');
+async function protocolSource(cfg,token,job){
+  const [jobs,as,photoState]=await Promise.all([call(cfg,"/rest/v1/crm_jobs?id=eq."+job+"&select=id,client_id,title,city,status,scheduled_date,notes",{token}),call(cfg,"/rest/v1/crm_assignments?job_id=eq."+job+"&select=id,work_date,status,title,work_details&limit=201&order=work_date.asc",{token}),jobPhotoState(cfg,token,job)]);
+  const rows=checkDb(jobs),assignmentRows=checkDb(as);if(rows.length!==1)throw new HttpError(404,"Nie znaleziono zlecenia.");if(assignmentRows.length>200)throw new HttpError(409,"Zbyt wiele przydziałów do jednego protokołu.");
+  const j=rows[0],active=assignmentRows.filter(a=>a.status==='planned'),ids=active.map(a=>a.id),filter=ids.length?"&assignment_id=in.("+ids.join(',')+")":"";
+  const [clients,completions,times]=await Promise.all([call(cfg,"/rest/v1/crm_clients?id=eq."+j.client_id+"&select=name",{token}),ids.length?call(cfg,"/rest/v1/crm_assignment_completions?select=assignment_id,completed_at,notes"+filter+"&limit=201",{token}):{ok:true,data:[]},ids.length?call(cfg,"/rest/v1/crm_time_entries?select=assignment_id&ended_at=is.null"+filter+"&limit=1",{token}):{ok:true,data:[]}]);
+  const c=checkDb(clients),done=checkDb(completions),open=checkDb(times);
+  if(c.length!==1||done.length>200)throw new HttpError(409,"Niepełne dane źródłowe.");
+  const photos=photoState.items.filter(p=>PHOTO_STAGES.includes(p.stage)&&PHOTO_FILE.test(p.file)).map(p=>({stage:p.stage,file:p.file,created_at:p.created_at}));
+  const dates=[...new Set(done.map(x=>new Date(x.completed_at).toLocaleDateString('sv-SE',{timeZone:'Europe/Warsaw'})))].sort();
+  return {job:{id:j.id,title:j.title,city:j.city,status:j.status,scheduled_date:j.scheduled_date,notes:j.notes||''},client:c[0].name,planned:active.map(a=>({date:a.work_date,title:a.title,details:a.work_details||''})),completions:done.map(x=>({date:active.find(a=>a.id===x.assignment_id)?.work_date,completed_at:x.completed_at,notes:x.notes||''})),completion_dates:dates,work_dates:[...new Set(active.filter(a=>done.some(x=>x.assignment_id===a.id)).map(a=>a.work_date))].sort(),open_assignments:active.filter(a=>!done.some(x=>x.assignment_id===a.id)).length,open_time:open.length,photo_counts:Object.fromEntries(PHOTO_STAGES.map(s=>[s,photos.filter(x=>x.stage===s).length])),photos};
+}
+
 module.exports=async function(req,res){
   res.setHeader("Cache-Control","private, no-store, max-age=0");
   res.setHeader("X-Content-Type-Options","nosniff");
@@ -495,6 +508,41 @@ module.exports=async function(req,res){
       if(review_status==="rejected"&&!review_note)throw new HttpError(400,"Podaj przyczynę odrzucenia.");
       const result=checkDb(await call(cfg,"/rest/v1/crm_time_entries?id=eq."+id+"&ended_at=not.is.null",{method:"PATCH",token,body:{review_status,review_note,reviewed_at:review_status==="pending"?null:new Date().toISOString()},prefer:"return=representation"}));if(!Array.isArray(result)||result.length!==1)throw new HttpError(404,"Nie znaleziono zakończonego wpisu.");return res.status(200).json({ok:true});
     }
+    if(action==="protocol-jobs"&&req.method==="GET"){
+      const rows=checkDb(await call(cfg,"/rest/v1/crm_jobs?select=id,title,city,status,scheduled_date&order=created_at.desc&limit=500",{token}),"Nie udało się odczytać zleceń.");
+      return res.status(200).json({jobs:rows,ai_enabled:protocolAI.enabled(),ai_photos:protocolAI.photoEnabled(),model:protocolAI.enabled()?protocolAI.model():null});
+    }
+    if(action==="protocol-data"&&req.method==="GET"){
+      const job=uuid(new URL(req.url,"https://crm.invalid").searchParams.get("job"));
+      const [source,versions]=await Promise.all([protocolSource(cfg,token,job),call(cfg,"/rest/v1/crm_job_protocol_versions?job_id=eq."+job+"&select=id,kind,technical_facts,report,snapshot,include_photos,automatic,created_at&order=created_at.desc&limit=50",{token})]);
+      return res.status(200).json({source,versions:checkDb(versions,"Nie udało się pobrać historii protokołów."),ai_enabled:protocolAI.enabled(),ai_photos:protocolAI.photoEnabled(),model:protocolAI.enabled()?protocolAI.model():null});
+    }
+    if(action==="protocol-save"&&req.method==="POST"){
+      const job=uuid(body.job),kind=enumValue(body.kind,["draft","approved"]),facts=string(body.technical_facts||"",7000),report=string(body.report,7000,true),source=await protocolSource(cfg,token,job);
+      if(kind==="approved"&&(source.job.status!=="done"||body.reviewed!==true))throw new HttpError(409,"Najpierw zakończ zlecenie i potwierdź zgodność opisu z dokumentacją.");
+      if(kind==="approved"&&(source.open_assignments>0||source.open_time>0))throw new HttpError(409,"Pozostały niezamknięte przydziały lub aktywny czas pracy.");
+      const include_photos=body.include_photos===true;
+      const snapshot={title:source.job.title,city:source.job.city,client:source.client,scheduled_date:source.job.scheduled_date,completion_dates:source.completion_dates,work_dates:source.work_dates,photo_counts:source.photo_counts,photos:include_photos?source.photos:[]};
+      const saved=checkDb(await call(cfg,"/rest/v1/crm_job_protocol_versions",{method:"POST",token,body:{job_id:job,kind,technical_facts:facts,report,snapshot,include_photos},prefer:"return=representation"}),"Nie udało się zapisać protokołu.");
+      if(!Array.isArray(saved)||saved.length!==1)throw new HttpError(503,"Nie potwierdzono zapisu protokołu.");
+      return res.status(200).json({version:saved[0]});
+    }
+    if(action==="protocol-generate"&&req.method==="POST"){
+      if(!protocolAI.enabled())throw new HttpError(409,"AI nie jest jeszcze skonfigurowane. Możesz przygotować protokół ręcznie.");
+      const job=uuid(body.job),facts=string(body.technical_facts||"",7000);
+      if(body.consent!==true)throw new HttpError(400,"Potwierdź wysłanie oczyszczonych danych technicznych do OpenAI.");
+      if(/\b[^\s@]+@[^\s@]+\.[^\s@]+\b|(?:\+48[\s-]*)?\b\d{3}[ -]?\d{3}[ -]?\d{3}\b/.test(facts))throw new HttpError(400,"Usuń adresy e-mail i numery telefonów z notatek dla AI.");
+      if(!Array.isArray(body.photos)||body.photos.length>6||body.photos.some(p=>typeof p!=="string"||!PHOTO_FILE.test(p))||new Set(body.photos).size!==body.photos.length)throw new HttpError(400,"Wybierz maksymalnie sześć zdjęć.");
+      if(body.photos.length&&(!protocolAI.photoEnabled()||body.photo_consent!==true))throw new HttpError(403,"Analiza zdjęć nie jest włączona lub nie została potwierdzona.");
+      if(!facts&&!body.photos.length)throw new HttpError(400,"Dodaj zweryfikowane fakty lub wybierz zdjęcia.");
+      const source=await protocolSource(cfg,token,job);
+      if(body.photos.some(file=>!source.photos.some(p=>p.file===file)))throw new HttpError(400,"Zdjęcie nie należy do tego zlecenia.");
+      const reserved=checkDb(await call(cfg,"/rest/v1/rpc/crm_protocol_reserve_ai",{method:"POST",token,body:{p_job:job}}));
+      if(reserved!==true)throw new HttpError(429,"Limit AI: maksymalnie 3 próby na zlecenie i 10 łącznie w ciągu 24 godzin.");
+      const photos=await Promise.all(body.photos.map(async file=>{const p=source.photos.find(x=>x.file===file),r=await storagePhoto(cfg,token,job,p.stage,p.file);if(!r.ok)throw new HttpError(422,"Nie można odczytać jednego ze zdjęć.");const bytes=Buffer.from(await r.arrayBuffer());if(bytes.length<32||bytes.length>900000||bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)throw new HttpError(422,"Nieprawidłowe zdjęcie.");return {stage:p.stage,bytes};}));
+      try{return res.status(200).json(await protocolAI.generate(facts,photos));}catch{throw new HttpError(502,"AI nie zwróciło poprawnego szkicu. Dotychczasowy opis nie został zmieniony.");}
+    }
+
     if(action==="delete"&&req.method==="POST"){
       const p_kind=enumValue(body.type,["jobs","assignments"]),p_id=uuid(body.id);
       const result=checkDb(await call(cfg,"/rest/v1/rpc/crm_delete_record",{method:"POST",token,body:{p_kind,p_id}}));
@@ -535,3 +583,4 @@ module.exports=async function(req,res){
     return res.status(error instanceof HttpError?error.status:500).json({message:error instanceof HttpError?error.message:"Wystąpił błąd panelu."});
   }
 };
+

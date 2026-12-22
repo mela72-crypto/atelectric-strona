@@ -2,7 +2,7 @@ name: Job photo documentation tests
 on:
   push:
     branches: [crm-panel-v1]
-    paths: ['mobile/app.js', 'mobile/equipment*', '.github/crm/tests/equipment-ui.cjs', 'mobile/photos*', 'mobile/settlements*', 'mobile/**/settlements.html', '.github/crm/tests/settlements*', 'mobile/**/photos.html', 'api/crm.js', '.github/crm/tests/job-photos*', '.github/crm/tests/availability-push-ui.cjs', '.github/workflows/job-photos-test.yml']
+    paths: ['admin/protocols*', 'lib/protocol-engine.cjs', '.github/crm/tests/protocols*', 'mobile/app.js', 'mobile/equipment*', '.github/crm/tests/equipment-ui.cjs', 'mobile/photos*', 'mobile/settlements*', 'mobile/**/settlements.html', '.github/crm/tests/settlements*', 'mobile/**/photos.html', 'api/crm.js', '.github/crm/tests/job-photos*', '.github/crm/tests/availability-push-ui.cjs', '.github/workflows/job-photos-test.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,7 +14,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test .github/crm/tests/job-photos.test.cjs .github/crm/tests/mobile-api.test.cjs .github/crm/tests/crm.test.cjs .github/crm/tests/settlements.test.cjs
+      - run: node --test .github/crm/tests/job-photos.test.cjs .github/crm/tests/mobile-api.test.cjs .github/crm/tests/crm.test.cjs .github/crm/tests/settlements.test.cjs .github/crm/tests/protocols.test.cjs
       - run: npm install --no-save --package-lock=false playwright@1.62.1
       - run: npx playwright install --with-deps chromium webkit
       - run: node .github/crm/tests/job-photos-ui.cjs
@@ -25,3 +25,6 @@ jobs:
       - run: IOS_TEST=1 node .github/crm/tests/settlements-ui.cjs
       - run: node .github/crm/tests/equipment-ui.cjs
       - run: IOS_TEST=1 node .github/crm/tests/equipment-ui.cjs
+
+      - run: node .github/crm/tests/protocols-ui.cjs
+      - run: IOS_TEST=1 node .github/crm/tests/protocols-ui.cjs
