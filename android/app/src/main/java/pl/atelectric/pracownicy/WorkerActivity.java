@@ -159,6 +159,8 @@ public final class WorkerActivity extends Activity {
         if("offers".equals(screen))web.loadUrl(ORIGIN+"/mobile/worker/ops.html?tab=offers");else web.loadUrl(HOME);
     }
     @Override protected void onNewIntent(Intent intent){super.onNewIntent(intent);setIntent(intent);openIntent(intent);}
+    @Override protected void onStart(){super.onStart();AppUpdater.started(this);}
+    @Override protected void onStop(){AppUpdater.stopped(this,photoCallback!=null);super.onStop();}
     @Override protected void onPause(){CookieManager.getInstance().flush();super.onPause();}
     @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
     private String permission(){
@@ -178,6 +180,7 @@ public final class WorkerActivity extends Activity {
         try {
             JSONObject data=new JSONObject();data.put("id",id);data.put("permission",permission());
             data.put("optedOut",prefs.getBoolean("optedOut",false));
+            data.put("autoUpdateEnabled",AppUpdater.enabled(this));data.put("autoUpdatePermission",AppUpdater.permitted(this));data.put("autoUpdateStatus",AppUpdater.status(this));
             try { android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0); data.put("appVersionCode",Build.VERSION.SDK_INT>=28?info.getLongVersionCode():info.versionCode); data.put("appVersionName",info.versionName); } catch(Exception ignored) {}
             if(token!=null){data.put("token",token);data.put("installation",installation());}
             if(error!=null)data.put("error",error);
@@ -196,6 +199,8 @@ public final class WorkerActivity extends Activity {
     private void handle(String id,String action,JavaScriptReplyProxy reply){
         switch(action){
             case "status":token(id,reply);break;
+            case "auto-update-enable":AppUpdater.enable(this);reply(id,reply,null,null);break;
+            case "auto-update-disable":AppUpdater.disable(this);reply(id,reply,null,null);break;
             case "enable":
                 prefs.edit().putBoolean("optedOut",false).apply();
                 if("granted".equals(permission())){token(id,reply);break;}
