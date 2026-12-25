@@ -1,0 +1,41 @@
+name: Publish explicitly approved signed Android release
+on:
+  push:
+    branches: [crm-panel-v1]
+    paths: ['android-release/publish.json']
+permissions:
+  contents: write
+concurrency:
+  group: android-release-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify approved draft and publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          code=$(jq -er '.versionCode' android-release/publish.json)
+          approved=$(jq -er '.approved' android-release/publish.json)
+          [[ "$code" =~ ^[1-9][0-9]{0,8}$ && "$approved" == true ]]
+          tag="android-release-$code"
+          gh release view "$tag" --json isDraft,tagName | jq -e --arg tag "$tag" '.isDraft and .tagName == $tag' >/dev/null
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          cd "$tmp"
+          gh release download "$tag" --pattern 'AT-ELECTRIC-*.apk' --pattern SHA256SUMS.txt
+          [[ $(wc -l < SHA256SUMS.txt) -eq 2 ]]
+          grep -Eq '^[0-9a-f]{64}  AT-ELECTRIC-Administrator\.apk$' SHA256SUMS.txt
+          grep -Eq '^[0-9a-f]{64}  AT-ELECTRIC-Pracownicy\.apk$' SHA256SUMS.txt
+          sha256sum --strict -c SHA256SUMS.txt
+          apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -x "$apksigner"
+          "$apksigner" verify --print-certs AT-ELECTRIC-Administrator.apk | tee admin-cert.txt
+          "$apksigner" verify --print-certs AT-ELECTRIC-Pracownicy.apk | tee worker-cert.txt
+          grep -Fi 'certificate SHA-256 digest: 5ff9ed9a82a9c11e0d078ec16c5901c6b145f282334deda2531442e7b381fe1f' admin-cert.txt
+          grep -Fi 'certificate SHA-256 digest: 881cbc5685e70a8cd79d82f0873ff1c4daafcd24d69ecc6dff596426411f979b' worker-cert.txt
+          gh release edit "$tag" --draft=false --latest=false
