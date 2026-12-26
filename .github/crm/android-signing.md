@@ -26,3 +26,6 @@ Obecne instalatory debug były budowane z kluczami testowymi. Pierwszą stabilni
 
 ### Publikacja po potwierdzeniu
 Po zatwierdzeniu wersji przez właściciela można zlecić publikację szkicu bez PowerShella: zapisać android-release/publish.json z versionCode zatwierdzonego wydania i approved=true. Osobny workflow sprawdza poprawność sum plików i znane certyfikaty obu aplikacji, a potem publikuje wydanie. Repozytorium jest publiczne: publikacja udostępnia instalatory każdemu, kto zna adres, nie udostępnia natomiast kont ani danych. Nie uruchamiaj bez świadomej akceptacji. Po potwierdzeniu publikacji ustaw osobno właściwe url i sha256 w manifeście aktualizacji dla przetestowanych ról; nie włączaj aktualizacji pracowników przed akceptacją. Wersje testowe pozostają szkicami.
+
+### Diagnostyka od 1.7
+Sprawdzenie oraz pobranie podpisanego pliku następuje również przy otwartej aplikacji. Gotowy, zweryfikowany APK czeka na moment nieaktywności. Harmonogram tła jest okresowy co 15 minut; system może nadal opóźniać wykonanie. Ustawienia pokazują rzeczywisty numer natywnego APK, stan oraz czas ostatniej próby. Przycisk instalacji w aplikacji przekazuje APK do PackageInstaller bez otwierania przeglądarki; nie omija zgody ani skanowania Play Protect. Nie włączaj aktualizacji pracowników przed testem.

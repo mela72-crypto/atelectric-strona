@@ -201,6 +201,7 @@ public final class AdminActivity extends Activity {
             case "status":token(id,reply);break;
             case "auto-update-enable":AppUpdater.enable(this);reply(id,reply,null,null);break;
             case "auto-update-disable":AppUpdater.disable(this);reply(id,reply,null,null);break;
+            case "auto-update-now":AppUpdater.requestNow(this);reply(id,reply,null,null);break;
             case "enable":
                 prefs.edit().putBoolean("optedOut",false).apply();
                 if("granted".equals(permission())){token(id,reply);break;}
