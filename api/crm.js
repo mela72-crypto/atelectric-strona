@@ -510,8 +510,8 @@ module.exports=async function(req,res){
     }
     if(action==="team-assign"&&req.method==="POST"){
       const v=body.values||{},job_id=uuid(v.job_id),staff_id=uuid(v.staff_id);
-      const job=checkDb(await call(cfg,"/rest/v1/crm_jobs?select=id,title,city,status&id=eq."+job_id,{token}));
-      if(!job.length||job[0].status==="cancelled")throw new HttpError(400,"Wybierz aktywne zlecenie.");
+      const job=checkDb(await call(cfg,"/rest/v1/crm_jobs?select=id,title,city,status,archived_at&id=eq."+job_id,{token}));
+      if(!job.length||job[0].status==="cancelled"||job[0].archived_at)throw new HttpError(400,"Wybierz aktywne zlecenie.");
       const people=checkDb(await call(cfg,"/rest/v1/crm_staff?select=id,active&id=eq."+staff_id,{token}));
       if(!people.length||!people[0].active)throw new HttpError(400,"Wybierz aktywnego pracownika.");
       const start_time=validTime(v.start_time);if(!start_time)throw new HttpError(400,"Podaj godzinę rozpoczęcia.");

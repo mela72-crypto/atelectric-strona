@@ -103,9 +103,9 @@
   function metric(label,value,sub,accent=false){return '<article class="metric'+(accent?' accent':'')+'"><div class="label">'+escape(label)+'</div><div class="value">'+escape(value)+'</div><div class="sub">'+escape(sub)+'</div></article>';}
   function empty(s){return '<div class="empty">'+escape(s)+'</div>';}
   function listLine(title,detail,right){return '<div class="activity-row"><div><strong>'+escape(title)+'</strong><small>'+escape(detail)+'</small></div>'+right+'</div>';}
-  function upcomingJobs(){return state.data.jobs.filter(x=>x.scheduled_date&&x.status!=="cancelled"&&x.status!=="done").sort((a,b)=>(a.scheduled_date+(a.scheduled_time||"")).localeCompare(b.scheduled_date+(b.scheduled_time||"")));}
+  function upcomingJobs(){return state.data.jobs.filter(x=>!x.archived_at&&x.scheduled_date&&x.status!=="cancelled"&&x.status!=="done").sort((a,b)=>(a.scheduled_date+(a.scheduled_time||"")).localeCompare(b.scheduled_date+(b.scheduled_time||"")));}
   function renderDashboard(){
-    const d=state.data,active=d.jobs.filter(j=>["planned","in_progress"].includes(j.status)),count=d.leads.filter(x=>x.status==="new").length;
+    const d=state.data,active=d.jobs.filter(j=>!j.archived_at&&["planned","in_progress"].includes(j.status)),count=d.leads.filter(x=>x.status==="new").length;
     const sum=d.payments.filter(p=>p.status==="received").reduce((n,p)=>n+Number(p.amount_cents),0);
     const remaining=d.jobs.filter(j=>j.status!=="cancelled").reduce((n,j)=>n+Math.max(0,Number(j.price_cents)-paid(j.id)),0);
     const upcoming=upcomingJobs().filter(x=>x.scheduled_date>=dateToday()).slice(0,5);
@@ -113,21 +113,21 @@
   }
   const headers={leads:["Klient / kontakt","Usługa / źródło","Miejscowość","Status","Data","Akcje"],clients:["Klient","Kontakt","Miejscowość","Zlecenia","Akcje"],jobs:["Zlecenie / klient","Termin","Odpowiedzialny","Wartość / pozostało","Status","Akcje"],payments:["Zlecenie","Wpłata / podział","Data","Metoda","Status","Akcje"]};
   function renderList(type){
-    const statusOptions=type==="leads"?leadStatuses:type==="jobs"?jobStatuses:type==="payments"?payStatuses:[];
-    el.view.innerHTML='<section class="panel"><div class="list-toolbar"><h2>'+titles[type]+'</h2><div class="list-actions"><input type="search" id="search" placeholder="Szukaj…" aria-label="Szukaj" value="'+escape(state.search)+'">'+(statusOptions.length?'<select id="filter" aria-label="Filtr statusu"><option value="">Wszystkie statusy</option>'+statusOptions.map(x=>'<option value="'+x+'"'+(state.filter===x?' selected':'')+'>'+labels[x]+'</option>').join("")+'</select>':'')+'<button class="primary" data-action="create" data-type="'+type+'">+ Dodaj '+names[type]+'</button></div></div><div class="table-wrap"><table class="table"><thead><tr>'+headers[type].map(x=>'<th scope="col">'+x+'</th>').join("")+'</tr></thead><tbody id="rows"></tbody></table></div><p class="note" id="results"></p></section>';
+    const statusOptions=type==="leads"?leadStatuses:type==="jobs"?[...jobStatuses,"archived"]:type==="payments"?payStatuses:[];
+    el.view.innerHTML='<section class="panel"><div class="list-toolbar"><h2>'+titles[type]+'</h2><div class="list-actions"><input type="search" id="search" placeholder="Szukaj…" aria-label="Szukaj" value="'+escape(state.search)+'">'+(statusOptions.length?'<select id="filter" aria-label="Filtr statusu"><option value="">'+(type==='jobs'?'Wszystkie aktywne':'Wszystkie statusy')+'</option>'+statusOptions.map(x=>'<option value="'+x+'"'+(state.filter===x?' selected':'')+'>'+(x==='archived'?'Archiwum':labels[x])+'</option>').join("")+'</select>':'')+'<button class="primary" data-action="create" data-type="'+type+'">+ Dodaj '+names[type]+'</button></div></div><div class="table-wrap"><table class="table"><thead><tr>'+headers[type].map(x=>'<th scope="col">'+x+'</th>').join("")+'</tr></thead><tbody id="rows"></tbody></table></div><p class="note" id="results"></p></section>';
     $("#search").addEventListener("input",e=>{state.search=e.target.value;renderRows(type);});
     $("#filter")?.addEventListener("change",e=>{state.filter=e.target.value;renderRows(type);});
     renderRows(type);
   }
   function renderRows(type){
     const search=state.search.trim().toLocaleLowerCase("pl");
-    const rows=state.data[type].filter(x=>(!state.filter||x.status===state.filter)&&(!search||[x.name,x.email,x.phone,x.city,x.service,x.title,x.notes,x.assigned_to,x.method,clientName(x.client_id),jobName(x.job_id)].filter(Boolean).join(" ").toLocaleLowerCase("pl").includes(search)));
+    const rows=state.data[type].filter(x=>(type==="jobs"?(state.filter==="archived"?!!x.archived_at:!x.archived_at&&(!state.filter||x.status===state.filter)):(!state.filter||x.status===state.filter))&&(!search||[x.name,x.email,x.phone,x.city,x.service,x.title,x.notes,x.assigned_to,x.method,clientName(x.client_id),jobName(x.job_id)].filter(Boolean).join(" ").toLocaleLowerCase("pl").includes(search)));
     const td=s=>"<td>"+s+"</td>",cell=s=>td(escape(s||"—")),strong=(s,sub)=>"<strong>"+escape(s||"—")+"</strong>"+(sub?"<small>"+escape(sub)+"</small>":"");
     $("#rows").innerHTML=rows.map(x=>{
       let cols;
       if(type==="leads")cols=[td(strong(x.name,[x.email,x.phone].filter(Boolean).join(" · "))),td(strong(x.service,source(x))),cell(x.city),td(badge(x.status)),cell(date(x.created_at)),td(actionButton("edit",type,x.id,"Otwórz")+(["new","contacted"].includes(x.status)?actionButton("convert",type,x.id,"Utwórz zlecenie",true):""))];
       if(type==="clients")cols=[td(strong(x.name,x.notes)),td(strong(x.email,x.phone)),cell(x.city),cell(String(state.data.jobs.filter(j=>j.client_id===x.id).length)),td(actionButton("edit",type,x.id,"Edytuj"))];
-      if(type==="jobs")cols=[td(strong(x.title,clientName(x.client_id))),td(strong(date(x.scheduled_date),time(x.scheduled_time))),cell(x.assigned_to),td(strong(money(x.price_cents),"Do zapłaty: "+money(Math.max(0,Number(x.price_cents)-paid(x.id))))),td(badge(x.status)),td('<a class="small-button" href="/mobile/admin/photos.html?desktop=1&amp;job='+encodeURIComponent(x.id)+'">Zdjęcia</a>'+(state.demo?'':'<a class="small-button" href="/admin/protocols.html?job='+encodeURIComponent(x.id)+'">Protokół</a>')+actionButton("edit",type,x.id,"Edytuj")+actionButton("add-payment",type,x.id,"Wpłata",true)+actionButton("delete",type,x.id,"Usuń"))];
+      if(type==="jobs")cols=[td(strong(x.title,clientName(x.client_id))),td(strong(date(x.scheduled_date),time(x.scheduled_time))),cell(x.assigned_to),td(strong(money(x.price_cents),"Do zapłaty: "+money(Math.max(0,Number(x.price_cents)-paid(x.id))))),td(x.archived_at?'<span class="badge">Archiwum</span>':badge(x.status)),td('<a class="small-button" href="/mobile/admin/photos.html?desktop=1&amp;job='+encodeURIComponent(x.id)+'">Zdjęcia</a>'+(state.demo?'':'<a class="small-button" href="/admin/protocols.html?job='+encodeURIComponent(x.id)+'">Protokół</a>')+actionButton("edit",type,x.id,"Edytuj")+actionButton("add-payment",type,x.id,"Wpłata",true)+actionButton("delete",type,x.id,"Usuń"))];
       if(type==="payments")cols=[cell(jobName(x.job_id)),td(strong(money(x.amount_cents),"Towar: "+money(x.materials_cents||0))+"<small>Firma: "+escape(money(Number(x.amount_cents)-Number(x.materials_cents||0)))+"</small>"),cell(date(x.paid_on)),cell(x.method),td(badge(x.status)),td(actionButton("edit",type,x.id,"Edytuj"))];
       return "<tr>"+cols.join("")+"</tr>";
     }).join("")||'<tr><td colspan="'+headers[type].length+'"><div class="empty">Brak pasujących wpisów.</div></td></tr>';
