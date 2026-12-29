@@ -1,0 +1,32 @@
+name: Publish Android test installer
+on:
+  push:
+    branches: [crm-panel-v1]
+    paths: ['.github/workflows/publish-android-worker-test.yml']
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download verified APK build
+        uses: actions/download-artifact@v4
+        with:
+          name: AT-ELECTRIC-Pracownicy-test
+          run-id: 50701110692
+          github-token: ${{ github.token }}
+          path: downloaded
+      - name: Publish test-only installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          test -s downloaded/app-debug.apk
+          cp downloaded/app-debug.apk AT-ELECTRIC-Pracownicy-test.apk
+          if gh release view android-worker-test-1 >/dev/null 2>&1; then
+            echo "Pinned test release already exists"
+          else
+            gh release create android-worker-test-1 AT-ELECTRIC-Pracownicy-test.apk --target b6030ad7dc42f77eb6b2b001101c5fa75dd657b3 --prerelease --title "A.T.-ELECTRIC Pracownicy - Android (test)" --notes "Testowy instalator Android z natywnymi powiadomieniami Firebase. Wymaga zalogowania do panelu pracowniczego. Wersja debug, do testu na telefonie."
+          fi

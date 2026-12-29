@@ -1,0 +1,14 @@
+body[data-role="worker"]{--accent:#57d89b}
+.settlement-card{gap:14px}
+.settlement-card h2{overflow-wrap:anywhere}
+.settlement-summary .row{align-items:baseline}
+.settlement-card .balance{border-top:1px solid var(--line);padding-top:12px}
+.settlement-card .balance strong{font-size:1.55rem;font-variant-numeric:tabular-nums}
+.settlement-card progress{width:100%;height:8px;accent-color:var(--green)}
+.settlement-card details{border-top:1px solid var(--line);padding-top:10px}
+.settlement-card summary{cursor:pointer;font-weight:650;min-height:36px}
+.settlement-card .payout{padding:10px 0;border-bottom:1px solid var(--line)}
+.settlement-card .payout:last-child{border-bottom:0}
+.settlement-card .payout p{margin-top:4px}
+#root .filter-row select{width:100%}
+#editor .field{margin:0}

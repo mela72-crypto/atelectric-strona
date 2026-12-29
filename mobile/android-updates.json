@@ -1,0 +1,9 @@
+{
+  "worker": null,
+  "admin": {
+    "versionCode": 8,
+    "versionName": "1.7",
+    "url": "https://github.com/mela72-crypto/atelectric-strona/releases/download/android-release-8/AT-ELECTRIC-Administrator.apk",
+    "sha256": "620da13a3c39f50c2d99dbf3fe8dae72a14a280dbf2420a80ae23f57249c4ef5"
+  }
+}

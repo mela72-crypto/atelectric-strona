@@ -1,0 +1,23 @@
+{
+  "project_info": {
+    "project_number": "701233404441",
+    "project_id": "at-electric-pracownicy"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:701233404441:android:8c5a61cbe1e8a0ee61e888",
+        "android_client_info": {
+          "package_name": "pl.atelectric.administrator"
+        }
+      },
+      "api_key": [
+        {
+          "current_key": "AIzaSyCPqpMzbWq8aJtwwI8N_na7eIHxqx1K2I4"
+        }
+      ],
+      "services": {}
+    }
+  ],
+  "configuration_version": "1"
+}
