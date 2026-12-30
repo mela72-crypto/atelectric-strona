@@ -1,0 +1,151 @@
+/* A.T.-ELECTRIC — a shorter route from service to enquiry. Scoped to home and contact. */
+.front-page .site-header .header-inner,.brief-page .site-header .header-inner{padding-block:12px}
+.front-page .site-header .organized-nav,.brief-page .site-header .organized-nav{padding-bottom:8px}
+.front-page .site-header .organized-nav>a,.front-page .site-header .organized-nav .nav-group>summary,
+.brief-page .site-header .organized-nav>a,.brief-page .site-header .organized-nav .nav-group>summary{min-height:36px;padding:7px 12px}
+.front-main,.brief-main{background:#101113}
+.front-main h1,.front-main h2,.brief-main h1,.brief-main h2{color:var(--text);text-wrap:balance}
+.front-main h3,.brief-main h3{line-height:1.35}
+.front-main p,.brief-main p{overflow-wrap:break-word}
+.front-main [id],.brief-main [id]{scroll-margin-top:135px}
+.front-hero{padding-block:clamp(38px,5vw,68px);border-bottom:1px solid var(--line);background:#121417}
+.front-hero-grid{display:grid;grid-template-columns:1fr 1.06fr;gap:clamp(28px,5vw,70px);align-items:center}
+.front-hero-copy{min-width:0}
+.front-location{font-size:14px;font-weight:650;letter-spacing:.015em;color:var(--yellow);margin:0 0 16px}
+.front-hero h1{font-size:clamp(38px,4.2vw,66px);line-height:1.08;letter-spacing:-.043em;margin:0 0 20px}
+.front-wide-break{display:none}
+.front-lead{font-size:clamp(17px,1.5vw,20px);line-height:1.65;color:#c5c8cf;max-width:39em;margin:0}
+.front-actions{margin:24px 0 12px;gap:10px}
+.front-actions .button{min-height:49px;white-space:normal}
+.front-subtext{margin:0;color:var(--muted);font-size:13px;line-height:1.5}
+.front-hero-photo{position:relative;min-width:0;margin:0;background:#191c20;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.front-hero-photo img{width:100%;height:auto;aspect-ratio:1.58;object-fit:cover;object-position:center}
+.front-hero-photo figcaption{font-size:12px;color:#c6c8ce;background:#1a1c20;padding:11px 15px;line-height:1.4}
+.front-section{padding-block:clamp(34px,4.4vw,60px)}
+.front-section-heading{display:flex;justify-content:space-between;align-items:end;gap:16px;margin:0 0 24px}
+.front-section-heading h2{font-size:clamp(27px,3vw,39px);line-height:1.12;margin:0}
+.front-section-heading p{margin:8px 0 0;font-size:15px;color:var(--muted)}
+.front-text-link{font-size:14px;font-weight:700;color:var(--yellow);text-decoration:none;white-space:normal}
+.front-text-link:hover{text-decoration:underline}
+.front-services{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--line);border-radius:10px;overflow:hidden;background:#17191d;gap:1px;background:var(--line)}
+.front-service{min-width:0;min-height:148px;padding:22px 24px;background:#17191d}
+.front-service h3{font-size:clamp(17px,1.8vw,20px);margin:0 0 8px;letter-spacing:-.01em}
+.front-service h3>a{display:flex;justify-content:space-between;align-items:baseline;gap:9px;color:var(--text);text-decoration:none}
+.front-service h3>a span{color:var(--yellow);font-weight:500;flex-shrink:0}
+.front-service h3>a:hover{text-decoration:underline;text-decoration-color:var(--yellow);text-underline-offset:4px}
+.front-service p{font-size:15px;line-height:1.55;color:var(--muted);margin:0}
+.front-service p a{font-weight:650;text-underline-offset:3px}
+.front-service:focus-within{box-shadow:inset 0 0 0 1px var(--yellow)}
+.front-service-footer{margin:15px 0 0}
+.front-service-footer p{margin:0;color:var(--muted);line-height:1.6;font-size:14px}
+.front-projects{background:#15171a;border-block:1px solid var(--line)}
+.front-project-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.front-project{display:flex;flex-direction:column;min-width:0;background:#1a1c20;border:1px solid var(--line);border-radius:9px;overflow:hidden;text-decoration:none;color:var(--text)}
+.front-project img{display:block;width:100%;height:auto;aspect-ratio:1.65;object-fit:cover}
+.front-project>span{display:flex;justify-content:space-between;gap:12px;align-items:baseline;padding:14px 15px;font-size:16px;line-height:1.4;font-weight:700}
+.front-project>span span{color:var(--yellow)}
+.front-project:hover{border-color:var(--yellow)}
+.front-about{display:grid;grid-template-columns:1.25fr .75fr;align-items:center;gap:clamp(25px,5vw,72px)}
+.front-about h2{font-size:clamp(27px,3vw,38px);margin-bottom:13px;line-height:1.15}
+.front-about-copy>p{font-size:16px;color:var(--muted);max-width:46em;margin-bottom:12px}
+.front-history{width:min(100%,650px)}
+.front-history summary,.brief-extra summary,.brief-privacy summary{font-weight:700;color:var(--yellow);cursor:pointer;padding:9px 0;line-height:1.5}
+.front-history dl{margin:10px 0 0;border-left:1px solid var(--line);padding-left:16px}
+.front-history dt{font-weight:700;font-size:15px;color:var(--text)}
+.front-history dd{margin:3px 0 14px;color:var(--muted);font-size:14px;line-height:1.5}
+.front-proof{border-left:1px solid var(--line);padding:0 0 0 28px}
+.front-proof h3{font-size:18px;margin:0 0 12px}
+.front-proof>a{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding:13px 0;color:var(--text);font-size:15px;text-decoration:none}
+.front-proof>a span{color:var(--yellow)}
+.front-proof>a:hover{color:var(--yellow)}
+.front-contact-strip{border-top:1px solid var(--line);background:#191b1e;padding-block:clamp(30px,4vw,50px)}
+.front-contact-grid{display:grid;grid-template-columns:1.15fr .85fr;gap:40px;align-items:center}
+.front-contact-grid h2{font-size:clamp(27px,3vw,39px);margin-bottom:12px}
+.front-contact-grid p{margin:0;color:var(--muted);font-size:15px}
+.front-area h3{font-size:18px;margin:0 0 6px}
+.front-area p{margin-bottom:10px}
+.front-area p a{color:var(--text);text-underline-offset:3px;text-decoration-color:#7d7e81}
+.front-area p a:hover{color:var(--yellow)}
+
+/* Contact: the original form fields and send channels, without the decorative hero
+   or repeated process/coverage blocks. Optional booking settings stay available. */
+.brief-intro{display:grid;grid-template-columns:1fr auto;gap:24px;align-items:center;padding-block:clamp(28px,4vw,48px) 25px;max-width:1050px}
+.brief-intro h1{font-size:clamp(34px,4.3vw,53px);line-height:1.12;letter-spacing:-.04em;margin:0 0 10px}
+.brief-intro .lead{font-size:17px;margin:0;color:var(--muted)}
+.brief-direct{display:grid;grid-template-columns:1fr 1fr;gap:9px;align-items:center;min-width:0}
+.brief-direct .button{font-size:14px;min-height:44px;padding:9px 12px}
+.brief-direct>a:last-child{grid-column:1/-1;text-align:right;font-size:14px}
+.brief-request{max-width:1050px;padding-bottom:24px}
+.brief-request .booking-panel{border-color:var(--line);padding:clamp(19px,3vw,30px);box-shadow:none}
+.brief-request h2{font-size:clamp(25px,2.7vw,32px);line-height:1.2;margin:0 0 6px}
+.brief-hint{margin:0;color:var(--muted);font-size:15px}
+.brief-request .enquiry{margin:20px 0 0;gap:16px}
+.brief-request .enquiry label{font-size:14px;line-height:1.45;min-width:0}
+.brief-request .enquiry input,.brief-request .enquiry select,.brief-request .enquiry textarea{font-size:16px;min-width:0}
+.brief-request .enquiry textarea{min-height:96px;resize:vertical}
+.brief-request .enquiry .enquiry-reply-field{grid-column:1/-1;max-width:100%}
+.brief-extra,.brief-privacy{grid-column:1/-1}
+.brief-extra{border-block:1px solid var(--line);padding:4px 0}
+.brief-extra-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;padding:7px 0 14px}
+.brief-privacy{font-size:13px;line-height:1.5;color:var(--muted)}
+.brief-privacy>p{margin:0}
+.brief-privacy summary{font-size:13px;padding:6px 0}
+.brief-privacy .enquiry-privacy{margin-top:5px;border-color:var(--line)}
+.brief-request .enquiry .enquiry-channels{margin-top:0}
+.brief-request .enquiry .channel-sms{background:#23262b;color:var(--text);border-color:#5a5d64}
+.brief-request .enquiry .channel-sms:hover{background:#30333a}
+.brief-request .enquiry .channel-help{margin:0;color:var(--muted)}
+.brief-area{max-width:1050px;display:grid;grid-template-columns:1.25fr .75fr;gap:35px;padding-block:14px 38px}
+.brief-area h2{font-size:clamp(21px,2.4vw,27px);margin:0 0 7px}
+.brief-area h3{font-size:18px;margin:0 0 7px}
+.brief-area p{font-size:14px;color:var(--muted);margin-bottom:9px}
+.brief-area a{font-size:14px}
+@media(min-width:1200px){.front-wide-break{display:block}}
+@media(max-width:900px){
+ .front-hero-grid{grid-template-columns:1fr 1fr;gap:26px}
+ .front-hero h1{font-size:clamp(35px,5vw,48px)}
+ .front-services{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .front-service{min-height:132px;padding:20px}
+ .front-project-grid{gap:10px}
+ .front-project>span{font-size:14px;padding:11px}
+ .brief-intro{grid-template-columns:1fr}
+ .brief-direct{max-width:420px;justify-content:start}
+ .brief-direct>a:last-child{text-align:left}
+}
+@media(max-width:680px){
+ .front-main [id],.brief-main [id]{scroll-margin-top:88px}
+ .front-hero{padding-block:25px 27px}
+ .front-hero-grid{grid-template-columns:1fr;gap:22px}
+ .front-hero h1{font-size:clamp(34px,8.6vw,43px);margin-bottom:14px}
+ .front-location{font-size:13px;margin-bottom:10px}
+ .front-lead{font-size:16px;line-height:1.55}
+ .front-actions{margin:18px 0 10px}
+ .front-actions .button{flex:1;min-width:130px;padding-inline:12px}
+ .front-hero-photo img{aspect-ratio:2}
+ .front-hero-photo figcaption{font-size:11px;padding:8px 11px}
+ .front-section{padding-block:29px}
+ .front-section-heading{align-items:flex-start;flex-direction:column;gap:8px;margin-bottom:16px}
+ .front-services{grid-template-columns:1fr}
+ .front-service{min-height:0;padding:16px 18px}
+ .front-service h3{font-size:18px;margin-bottom:5px}
+ .front-service p{font-size:14px}
+ .front-project-grid{grid-template-columns:1fr;gap:12px}
+ .front-project img{aspect-ratio:2.05}
+ .front-project>span{font-size:15px;padding:12px 14px}
+ .front-about,.front-contact-grid,.brief-area{grid-template-columns:1fr;gap:24px}
+ .front-proof{border-left:0;border-top:1px solid var(--line);padding:17px 0 0}
+ .front-proof>a{padding-block:11px}
+ .front-contact-strip{padding-block:27px}
+ .brief-intro{padding-block:23px 16px;gap:16px}
+ .brief-intro h1{font-size:34px}
+ .brief-intro .lead{font-size:15px;line-height:1.5}
+ .brief-direct{grid-template-columns:1fr 1fr;max-width:none}
+ .brief-direct .button{font-size:13px;padding:8px}
+ .brief-request .booking-panel{padding:17px 15px}
+ .brief-request .enquiry{grid-template-columns:1fr;gap:13px;margin-top:16px}
+ .brief-extra-fields{grid-template-columns:1fr}
+ .brief-area{padding-bottom:28px}
+}
+@media(prefers-reduced-motion:reduce){
+ .front-page *, .brief-page *{scroll-behavior:auto!important}
+}
