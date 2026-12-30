@@ -73,3 +73,7 @@
 
 /* Three clear contact channels on every enquiry form. */
 .enquiry .enquiry-channels.enquiry-channels-three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%;grid-column:1/-1}.enquiry .enquiry-channels-three .button{width:100%;min-height:50px;gap:8px;padding:12px 9px;font-size:15px;font-weight:800;line-height:1.3;white-space:normal}.enquiry-channels-three svg{flex-shrink:0}.enquiry .channel-email{background:#ffd12f;color:#151515;border-color:#ffd12f}.enquiry .channel-email:hover{background:#ffe27a}.enquiry .channel-whatsapp{background:#18834a;color:#fff;border-color:#39b66b}.enquiry .channel-whatsapp:hover{background:#126b3b}.enquiry .channel-sms{background:#b92f40;color:#fff;border-color:#ed6976}.enquiry .channel-sms:hover{background:#9e2433}.channel-help{grid-column:1/-1;margin:0;font-size:12px}.enquiry-channels-three .button:disabled{opacity:.55;cursor:not-allowed}@media(max-width:600px){.enquiry .enquiry-channels.enquiry-channels-three{grid-template-columns:1fr;gap:8px}.enquiry .enquiry-channels-three .button{min-height:48px}}
+
+
+/* Two investment offers: equal columns on wider screens. */
+@media (min-width:681px){#dla-firm .cards.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
